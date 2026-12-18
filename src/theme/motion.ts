@@ -1,7 +1,7 @@
 // Shared motion presets so every surface moves with the same physics.
 // Reanimated's springs/timings default to ReduceMotion.System, so these all
 // collapse to instant changes when the OS "Reduce Motion" setting is on.
-import { Easing, type WithSpringConfig, type WithTimingConfig } from "react-native-reanimated";
+import { Easing, FadeInDown, type WithSpringConfig, type WithTimingConfig } from "react-native-reanimated";
 
 export const spring = {
   // Critically damped, quick: presses, toggles, segment thumbs, tab indicator.
@@ -26,3 +26,8 @@ export const pressScale = {
   card: 0.985,
   icon: 0.86,
 } as const;
+
+// Staggered spring entrance for stacked content (auth screens): item `i`
+// rises into place ~90ms after the one above it.
+export const enterUp = (i: number, base = 80) =>
+  FadeInDown.springify().damping(18).stiffness(160).mass(0.9).delay(base + i * 90);

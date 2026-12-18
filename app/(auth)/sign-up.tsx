@@ -10,14 +10,19 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
+import { LegalFooter } from "../../src/components/feature/LegalFooter";
+import { OrDivider, SocialAuthButtons } from "../../src/components/feature/SocialAuthButtons";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
-import { Button } from "../../src/components/primitives/Button";
 import { Field, FormError } from "../../src/components/primitives/Field";
+import { GlassPill } from "../../src/components/primitives/GlassPill";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
+import { enterUp } from "../../src/theme/motion";
 import { color, font } from "../../src/theme/tokens";
+import { haptic } from "../../src/utils/haptics";
 import { passwordError } from "../../src/utils/password";
 
 // Basic RFC-ish email shape check — catches typos/junk without being strict.
@@ -48,9 +53,14 @@ export default function SignUpScreen() {
     setError(null);
   };
 
+  const fail = (msg: string) => {
+    haptic.error();
+    setError(msg);
+  };
+
   const invalid = (msg: string, field: { current: TextInputInstance | null }) => {
     field.current?.focus();
-    setError(msg);
+    fail(msg);
   };
 
   const onSubmit = async () => {
@@ -67,7 +77,7 @@ export default function SignUpScreen() {
     const res = await signUp({ email: e, password, name });
     if (res.error) {
       setSubmitting(false);
-      setError(res.error);
+      fail(res.error);
       return;
     }
 
@@ -96,7 +106,7 @@ export default function SignUpScreen() {
           <ScrollView
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-            contentContainerStyle={{ paddingHorizontal: 26, paddingTop: 12, paddingBottom: 40 }}
+            contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 26, paddingTop: 12, paddingBottom: 24 }}
           >
             <NavHeader
               light
@@ -104,8 +114,11 @@ export default function SignUpScreen() {
                 router.canGoBack() ? router.back() : router.replace("/(auth)/splash" as never)
               }
             />
-            <Wordmark size={24} light />
-            <Text
+            <Animated.View entering={enterUp(0)}>
+              <Wordmark size={24} light />
+            </Animated.View>
+            <Animated.Text
+              entering={enterUp(1)}
               style={{
                 fontFamily: font.serif,
                 fontSize: 40,
@@ -115,8 +128,9 @@ export default function SignUpScreen() {
               }}
             >
               Create your account.
-            </Text>
-            <Text
+            </Animated.Text>
+            <Animated.Text
+              entering={enterUp(2)}
               style={{
                 fontFamily: font.light,
                 fontSize: 16,
@@ -125,72 +139,107 @@ export default function SignUpScreen() {
               }}
             >
               Takes less than a minute.
-            </Text>
+            </Animated.Text>
 
             <View style={{ marginTop: 30, gap: 16 }}>
-              <Field
-                glass
-                label="Full name"
-                value={name}
-                onChangeText={edited(setName)}
-                placeholder="Your name"
-                autoCapitalize="words"
-                textContentType="name"
-                autoComplete="name"
-                inputRef={nameRef}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => emailRef.current?.focus()}
-              />
-              <Field
-                glass
-                label="Email address"
-                value={email}
-                onChangeText={edited(setEmail)}
-                placeholder="you@example.com"
-                keyboardType="email-address"
-                textContentType="emailAddress"
-                autoComplete="email"
-                inputRef={emailRef}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => passwordRef.current?.focus()}
-              />
-              <Field
-                glass
-                label="Password"
-                value={password}
-                onChangeText={edited(setPassword)}
-                placeholder="8+ chars, a letter and a number"
-                secureTextEntry
-                textContentType="newPassword"
-                autoComplete="new-password"
-                inputRef={passwordRef}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => confirmRef.current?.focus()}
-              />
-              <Field
-                glass
-                label="Confirm password"
-                value={confirm}
-                onChangeText={edited(setConfirm)}
-                placeholder="Re-enter your password"
-                secureTextEntry
-                textContentType="newPassword"
-                autoComplete="new-password"
-                inputRef={confirmRef}
-                returnKeyType="go"
-                onSubmitEditing={onSubmit}
-              />
+              <Animated.View entering={enterUp(3)}>
+                <Field
+                  glass
+                  label="Full name"
+                  value={name}
+                  onChangeText={edited(setName)}
+                  placeholder="Your name"
+                  autoCapitalize="words"
+                  textContentType="name"
+                  autoComplete="name"
+                  inputRef={nameRef}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => emailRef.current?.focus()}
+                />
+              </Animated.View>
+              <Animated.View entering={enterUp(4)}>
+                <Field
+                  glass
+                  label="Email address"
+                  value={email}
+                  onChangeText={edited(setEmail)}
+                  placeholder="you@example.com"
+                  keyboardType="email-address"
+                  textContentType="emailAddress"
+                  autoComplete="email"
+                  inputRef={emailRef}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                />
+              </Animated.View>
+              <Animated.View entering={enterUp(5)}>
+                <Field
+                  glass
+                  label="Password"
+                  value={password}
+                  onChangeText={edited(setPassword)}
+                  placeholder="8+ chars, a letter and a number"
+                  secureTextEntry
+                  textContentType="newPassword"
+                  autoComplete="new-password"
+                  inputRef={passwordRef}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => confirmRef.current?.focus()}
+                />
+              </Animated.View>
+              <Animated.View entering={enterUp(6)}>
+                <Field
+                  glass
+                  label="Confirm password"
+                  value={confirm}
+                  onChangeText={edited(setConfirm)}
+                  placeholder="Re-enter your password"
+                  secureTextEntry
+                  textContentType="newPassword"
+                  autoComplete="new-password"
+                  inputRef={confirmRef}
+                  returnKeyType="go"
+                  onSubmitEditing={onSubmit}
+                />
+              </Animated.View>
 
+              {/* Reserves its lines, so the buttons below never jump. */}
               <FormError glass message={error} />
 
-              <Button onPress={onSubmit} loading={submitting}>
-                Create account
-              </Button>
+              <Animated.View entering={enterUp(7)} style={{ marginTop: 4 }}>
+                <GlassPill tone="light" onPress={onSubmit} loading={submitting}>
+                  Create account
+                </GlassPill>
+              </Animated.View>
 
-              <View style={{ flexDirection: "row", justifyContent: "center", marginTop: 6 }}>
+              <Animated.View entering={enterUp(8)} style={{ gap: 10 }}>
+                <OrDivider />
+                <SocialAuthButtons
+                  onStart={() => setError(null)}
+                  onError={fail}
+                  disabled={submitting}
+                  onSignedIn={(res) => {
+                    // Provider accounts arrive already verified, so there's no
+                    // verification email to send. Brand-new accounts get the
+                    // welcome screen; returning ones just land on home (NavGate).
+                    if (!res.isNewAccount) return;
+                    const migrated = res.migration?.medsMigrated ?? 0;
+                    router.replace(
+                      (migrated > 0
+                        ? `/(auth)/onboarding-complete?migrated=${migrated}`
+                        : "/(auth)/onboarding-complete") as never
+                    );
+                  }}
+                />
+              </Animated.View>
+
+              <Animated.View
+                entering={FadeIn.duration(400).delay(720)}
+                style={{ flexDirection: "row", justifyContent: "center", marginTop: 2 }}
+              >
                 <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a70 }}>
                   Already have an account?{" "}
                 </Text>
@@ -203,8 +252,12 @@ export default function SignUpScreen() {
                     Sign in
                   </Text>
                 </Pressable>
-              </View>
+              </Animated.View>
             </View>
+
+            <Animated.View entering={FadeIn.duration(400).delay(800)} style={{ marginTop: "auto", paddingTop: 28 }}>
+              <LegalFooter consent />
+            </Animated.View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

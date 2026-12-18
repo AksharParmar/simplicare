@@ -6,7 +6,10 @@ scanning.
 
 > Product/marketing brief: [`LANDING_CONTEXT.md`](LANDING_CONTEXT.md) ·
 > Privacy policy: [`privacy-policy.md`](privacy-policy.md) (hostable copy) &
-> in-app copy in [`src/content/privacy.ts`](src/content/privacy.ts).
+> in-app copy in [`src/content/privacy.ts`](src/content/privacy.ts) ·
+> Terms of service: [`terms-of-service.md`](terms-of-service.md) & in-app copy in
+> [`src/content/terms.ts`](src/content/terms.ts) ·
+> Store compliance checklist: [`APP_COMPLIANCE.md`](APP_COMPLIANCE.md).
 
 ---
 
@@ -68,8 +71,8 @@ app/
     reminders.tsx          Notification settings
     profile.tsx            "You" tab: profile, settings menu, app-icon picker
     account-security.tsx   Email, change password, sign out, delete account
-    privacy.tsx            In-app privacy policy viewer
-    help.tsx               Contact / privacy / disclaimer
+    privacy.tsx, terms.tsx In-app privacy policy / terms viewers (signed-in; (auth)/ has copies for signed-out)
+    help.tsx               Contact / privacy / terms / disclaimer
 
 lib/                       — app logic / data layer —
   appwrite.ts              Appwrite client, config, meds & adherence data APIs
@@ -95,6 +98,7 @@ src/
     layout/                Backgrounds, NavHeader, ScreenScroll
     navigation/            FloatingTabBar
   content/privacy.ts       In-app privacy-policy text
+  content/terms.ts         In-app terms-of-service text
   theme/                   tokens.ts (colors/radius/shadow), fonts.ts
   utils/                   time.ts, storage.ts, profile-prefs.ts
   hooks/                   useProfilePhoto.ts
