@@ -19,7 +19,12 @@ import { DoseTimes } from "../../../../src/components/feature/DoseTimes";
 import { type Freq, FrequencyPicker, freqValue } from "../../../../src/components/feature/FrequencyPicker";
 import { IntervalDaysField } from "../../../../src/components/feature/IntervalDaysField";
 import { KindPicker } from "../../../../src/components/feature/KindPicker";
-import { AsNeededPicker, CourseField } from "../../../../src/components/feature/ScheduleFields";
+import {
+  AsNeededPicker,
+  CourseField,
+  FollowUpToggle,
+  WeekdayPicker,
+} from "../../../../src/components/feature/ScheduleFields";
 import type { ItemKind } from "../../../../src/utils/item-kind";
 import { LightBackground } from "../../../../src/components/layout/LightBackground";
 import { NavHeader } from "../../../../src/components/layout/NavHeader";
@@ -61,6 +66,11 @@ export default function MedicationEdit() {
   // "" means cleared, so the update removes a previous end date.
   const [endDate, setEndDate] = useState<string | undefined>();
   const [courseOpen, setCourseOpen] = useState(false);
+  const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [followUp, setFollowUp] = useState(false);
+  // Remembered so switching a medication to a supplement can say what changes.
+  const [loadedKind, setLoadedKind] = useState<ItemKind>("medication");
+  const perDay = freq === "once" || freq === "twice" || freq === "thrice";
   const supplement = kind === "supplement";
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -99,6 +109,9 @@ export default function MedicationEdit() {
       setTimes(m.times);
       setNote(m.note ?? "");
       setKind(m.kind);
+      setLoadedKind(m.kind);
+      setWeekdays(m.weekdays ?? []);
+      setFollowUp(m.followUp);
       setMed(m);
     }).catch((e) => {
       // Deleted underneath us (the delete flow pops this screen).
@@ -150,6 +163,8 @@ export default function MedicationEdit() {
         kind,
         asNeeded,
         endDate: asNeeded ? "" : endDate ?? "",
+        weekdays: !asNeeded && perDay ? weekdays : [],
+        followUp: !asNeeded && !supplement && followUp,
       });
       await scheduleMedReminder(updated);
       haptic.success();
@@ -209,6 +224,22 @@ export default function MedicationEdit() {
 
             <Animated.View entering={FadeIn.duration(220)} style={{ gap: 16, marginTop: 8 }}>
               <KindPicker value={kind} onChange={edited(setKind)} />
+              {loadedKind === "medication" && supplement ? (
+                <Animated.Text
+                  entering={fieldIn}
+                  exiting={fieldOut}
+                  style={{
+                    fontFamily: font.regular,
+                    fontSize: 13,
+                    lineHeight: 18,
+                    color: color.danger,
+                    marginTop: -6,
+                  }}
+                >
+                  This turns off overdue alerts and the follow-up nudge for this item. Keep it as a Medication if
+                  it&apos;s prescribed.
+                </Animated.Text>
+              ) : null}
               <Field
                 label={supplement ? "Supplement name" : "Medication name"}
                 value={name}
@@ -263,6 +294,12 @@ export default function MedicationEdit() {
                 <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
               </Animated.View>
 
+              {perDay ? (
+                <Animated.View layout={layout} entering={fieldIn} exiting={fieldOut}>
+                  <WeekdayPicker value={weekdays} onChange={edited(setWeekdays)} />
+                </Animated.View>
+              ) : null}
+
               <Animated.View layout={layout}>
                 <CourseField
                   endDate={endDate}
@@ -271,6 +308,12 @@ export default function MedicationEdit() {
                   onOpen={() => setCourseOpen(true)}
                 />
               </Animated.View>
+
+              {supplement ? null : (
+                <Animated.View layout={layout} entering={fieldIn} exiting={fieldOut}>
+                  <FollowUpToggle value={followUp} onChange={edited(setFollowUp)} />
+                </Animated.View>
+              )}
               </Animated.View>
               )}
 

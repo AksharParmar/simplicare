@@ -4,22 +4,22 @@ import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
-import { requestPermissions } from "../../lib/notifications";
-import { FocusPicker } from "../../src/components/feature/FocusPicker";
+import { requestPermissions, setShowMedNames } from "../../lib/notifications";
+import { DEFAULT_TAILOR, TailorSetup } from "../../src/components/feature/TailorSetup";
 import { LegalFooter } from "../../src/components/feature/LegalFooter";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
 import { Field } from "../../src/components/primitives/Field";
 import { color, font } from "../../src/theme/tokens";
-import { DEFAULT_FOCUS, type Focus, setFocus } from "../../src/utils/profile-prefs";
+import { setFocus, setFollowUpDefault } from "../../src/utils/profile-prefs";
 
 export default function LocalSetupScreen() {
   const router = useRouter();
   const { useLocal } = useAuth();
   const [name, setName] = useState("");
   const [continuing, setContinuing] = useState(false);
-  const [focus, setFocusChoice] = useState<Focus>(DEFAULT_FOCUS);
+  const [tailor, setTailor] = useState(DEFAULT_TAILOR);
 
   const onContinue = async () => {
     if (continuing || !name.trim()) return;
@@ -28,7 +28,9 @@ export default function LocalSetupScreen() {
       // Ask for notifications while we're still on this screen (more contextual
       // than after we land on Home).
       await requestPermissions();
-      await setFocus(focus);
+      await setFocus(tailor.focus);
+      await setShowMedNames(tailor.showNames);
+      await setFollowUpDefault(tailor.followUp);
       // useLocal is a context method (enters local/guest mode), not a React hook.
       // eslint-disable-next-line react-hooks/rules-of-hooks
       await useLocal(name);
@@ -85,18 +87,9 @@ export default function LocalSetupScreen() {
                 />
               </View>
 
-              <Text
-                style={{
-                  fontFamily: font.regular,
-                  fontSize: 13,
-                  color: color.whiteAlpha.a60,
-                  marginTop: 26,
-                  marginBottom: 10,
-                }}
-              >
-                What will you track?
-              </Text>
-              <FocusPicker glass value={focus} onChange={setFocusChoice} />
+              <View style={{ marginTop: 28, marginBottom: 28 }}>
+                <TailorSetup value={tailor} onChange={setTailor} />
+              </View>
             </View>
 
             <View style={{ gap: 12 }}>

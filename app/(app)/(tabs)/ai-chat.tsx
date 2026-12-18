@@ -146,6 +146,25 @@ function suggestionsFor(meds: Medication[]): string[] {
       "How do reminders work?",
     ];
   }
+  const supps = meds.filter((m) => m.kind === "supplement");
+  const rx = meds.filter((m) => m.kind === "medication");
+  // Mixed lists lead with the question people most often miss.
+  if (supps.length && rx.length) {
+    return [
+      `Can ${supps[0].name} interact with ${rx[0].name}?`,
+      "What do I take in the morning?",
+      `What is ${rx[0].name} used for?`,
+      `Should ${supps[0].name} be taken with food?`,
+    ];
+  }
+  if (supps.length) {
+    return [
+      "What's in my routine today?",
+      `What is ${supps[0].name} usually taken for?`,
+      `Is ${supps[0].name} better with food?`,
+      "Can supplements interact with medications?",
+    ];
+  }
   return [
     "What do I take in the morning?",
     "When is my next dose?",

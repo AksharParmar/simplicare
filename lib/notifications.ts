@@ -14,6 +14,14 @@ const BETA_NOTICE_CHANNEL = "updates";
 // medId -> list of scheduled notification ids (one per dose time).
 type NotifMap = Record<string, string[]>;
 
+// Follow-up ("still due") reminders, one-shot per dose: `${medId}|${YYYY-MM-DD}|${HH:mm}` -> id.
+// Kept separately so checking a dose off can cancel just that day's follow-up.
+const FOLLOW_UP_KEY = "notif-followups";
+const FOLLOW_UP_MIN = 30;
+const FOLLOW_UP_DAYS = 7;
+type FollowUpMap = Record<string, string>;
+const followUpKey = (medId: string, date: string, time: string) => `${medId}|${date}|${time}`;
+
 // Tolerate the previous shape (medId -> single id string) when reading.
 function idsFor(entry: string[] | string | undefined): string[] {
   if (Array.isArray(entry)) return entry;
@@ -111,7 +119,7 @@ function upcomingIntervalDoses(
 }
 
 export async function scheduleMedReminder(
-  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt" | "kind" | "asNeeded" | "endDate">
+  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt" | "kind" | "asNeeded" | "endDate" | "weekdays" | "followUp">
 ): Promise<string[] | null> {
   // As-needed items never remind: the app shouldn't suggest when to take them.
   if (med.notify === false || med.asNeeded || med.frequency === "prn") {
@@ -149,14 +157,26 @@ export async function scheduleMedReminder(
   const intervalDays = intervalDaysOf(med.frequency);
   // Courses use one-shot reminders so they stop on the last day by themselves.
   const end = med.endDate ? dayjs(med.endDate).endOf("day") : null;
+  const days = med.weekdays?.length && med.weekdays.length < 7 ? med.weekdays : null;
+  const onDay = (d: Date) => (!end || !dayjs(d).isAfter(end)) && (!days || days.includes(d.getDay()));
   const triggers: Notifications.SchedulableNotificationTriggerInput[] = intervalDays || end
     ? upcomingIntervalDoses(intervalDays ?? 1, med.createdAt, parsed)
-        .filter((date) => !end || !dayjs(date).isAfter(end))
+        .filter(onDay)
         .map((date) => ({
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date,
       }))
-    : parsed.map((t) => ({
+    : days
+      ? // Pinned weekdays repeat weekly on those days (expo: 1 = Sunday).
+        days.flatMap((d) =>
+          parsed.map((t) => ({
+            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+            weekday: d + 1,
+            hour: t.hour,
+            minute: t.minute,
+          }))
+        )
+      : parsed.map((t) => ({
         type: Notifications.SchedulableTriggerInputTypes.DAILY,
         hour: t.hour,
         minute: t.minute,
@@ -170,6 +190,31 @@ export async function scheduleMedReminder(
 
     const map = await readMap();
     await writeMap({ ...map, [med.id]: ids });
+
+    // Medications only: a single "still due" nudge per dose, for the next week
+    // (topped up whenever reminders are resynced). Never for supplements.
+    if (med.followUp && !supplement) {
+      const followUps = await readFollowUps();
+      const doses = upcomingIntervalDoses(intervalDays ?? 1, med.createdAt, parsed)
+        .filter(onDay)
+        .filter((d) => dayjs(d).isBefore(dayjs().add(FOLLOW_UP_DAYS, "day")));
+      for (const at of doses) {
+        const id = await Notifications.scheduleNotificationAsync({
+          content: {
+            title: "Still due",
+            body: showNames ? `${med.name} isn't checked off yet.` : "A dose isn't checked off yet.",
+            data: { medId: med.id },
+            sound: "default",
+          },
+          trigger: {
+            type: Notifications.SchedulableTriggerInputTypes.DATE,
+            date: dayjs(at).add(FOLLOW_UP_MIN, "minute").toDate(),
+          },
+        });
+        followUps[followUpKey(med.id, dayjs(at).format("YYYY-MM-DD"), dayjs(at).format("HH:mm"))] = id;
+      }
+      await writeFollowUps(followUps);
+    }
     return ids;
   } catch (err) {
     if (__DEV__) console.warn("[notifications] schedule failed", err);
@@ -177,7 +222,45 @@ export async function scheduleMedReminder(
   }
 }
 
+async function readFollowUps(): Promise<FollowUpMap> {
+  return storage.get<FollowUpMap>(FOLLOW_UP_KEY, {});
+}
+
+async function writeFollowUps(next: FollowUpMap): Promise<void> {
+  await storage.set(FOLLOW_UP_KEY, next);
+}
+
+// Checking a dose off cancels its "still due" nudge.
+export async function cancelFollowUp(medId: string, date: string, time: string): Promise<void> {
+  const map = await readFollowUps();
+  const key = followUpKey(medId, date, time);
+  if (!map[key]) return;
+  try {
+    await Notifications.cancelScheduledNotificationAsync(map[key]);
+  } catch {
+    /* ignore */
+  }
+  const { [key]: _drop, ...rest } = map;
+  await writeFollowUps(rest);
+}
+
+async function cancelFollowUpsFor(medId: string): Promise<void> {
+  const map = await readFollowUps();
+  const rest: FollowUpMap = {};
+  for (const [key, id] of Object.entries(map)) {
+    if (key.startsWith(`${medId}|`)) {
+      try {
+        await Notifications.cancelScheduledNotificationAsync(id);
+      } catch {
+        /* ignore */
+      }
+    } else rest[key] = id;
+  }
+  await writeFollowUps(rest);
+}
+
 export async function cancelMedReminder(medId: string): Promise<void> {
+  await cancelFollowUpsFor(medId);
   const map = await readMap();
   const ids = idsFor(map[medId]);
   if (!ids.length) return;
@@ -199,6 +282,7 @@ export async function cancelAllReminders(): Promise<void> {
     /* ignore */
   }
   await writeMap({});
+  await writeFollowUps({});
   // The global cancel above also wipes the weekly beta notice — restore it so
   // it survives medication reschedules and the reminders on/off toggle.
   await scheduleBetaNotice();

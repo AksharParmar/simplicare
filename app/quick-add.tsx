@@ -1,6 +1,6 @@
 // Transparent '+' modal — manual add, as a floating bottom sheet.
 import { BlurView } from "expo-blur";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
@@ -26,6 +26,8 @@ import { KindPicker } from "../src/components/feature/KindPicker";
 import {
   AsNeededPicker,
   CourseField,
+  FollowUpToggle,
+  WeekdayPicker,
   looksLikeCourse,
   Suggestion,
 } from "../src/components/feature/ScheduleFields";
@@ -36,7 +38,7 @@ import { Icon } from "../src/components/primitives/Icon";
 import { useFocusPref } from "../src/hooks/useFocusPref";
 import { color, font, shadow } from "../src/theme/tokens";
 import { defaultKindFor, type ItemKind } from "../src/utils/item-kind";
-import { setFocus } from "../src/utils/profile-prefs";
+import { getFollowUpDefault, setFocus } from "../src/utils/profile-prefs";
 import { haptic } from "../src/utils/haptics";
 import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../src/utils/time";
 
@@ -66,6 +68,12 @@ export default function QuickAdd() {
   const [asNeeded, setAsNeeded] = useState(false);
   const [endDate, setEndDate] = useState<string | undefined>();
   const [courseOpen, setCourseOpen] = useState(false);
+  const [weekdays, setWeekdays] = useState<number[]>([]);
+  const [followUp, setFollowUp] = useState(true);
+  useEffect(() => {
+    getFollowUpDefault().then(setFollowUp);
+  }, []);
+  const perDay = freq === "once" || freq === "twice" || freq === "thrice";
   // Suggestions are offered once per sheet and only ever applied on a tap.
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
@@ -132,6 +140,8 @@ export default function QuickAdd() {
         kind,
         asNeeded,
         endDate: asNeeded ? undefined : endDate,
+        weekdays: !asNeeded && perDay && weekdays.length ? weekdays : undefined,
+        followUp: !asNeeded && !supplement && followUp,
       });
       await scheduleMedReminder(created);
       haptic.success();
@@ -284,6 +294,12 @@ export default function QuickAdd() {
                   <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
                 </Animated.View>
 
+                {perDay ? (
+                  <Animated.View layout={layout} entering={fieldIn} exiting={fieldOut}>
+                    <WeekdayPicker value={weekdays} onChange={setWeekdays} />
+                  </Animated.View>
+                ) : null}
+
                 <Animated.View layout={layout}>
                   <CourseField
                     endDate={endDate}
@@ -292,6 +308,12 @@ export default function QuickAdd() {
                     onOpen={() => setCourseOpen(true)}
                   />
                 </Animated.View>
+
+                {supplement ? null : (
+                  <Animated.View layout={layout} entering={fieldIn} exiting={fieldOut}>
+                    <FollowUpToggle value={followUp} onChange={setFollowUp} />
+                  </Animated.View>
+                )}
                 </Animated.View>
                 )}
 

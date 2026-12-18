@@ -22,7 +22,7 @@ import { nextOccurrenceISO } from "../../src/utils/time";
 // Tagged by note so they can be cleared again; reminders are off for them.
 const SAMPLE_NOTE = "Sample item";
 const SAMPLES: Omit<CreateMedInput, "timeOfDayISO" | "timeHHmm" | "note" | "notify">[] = [
-  { name: "Metformin", dosage: "500 mg", frequency: "twice", times: ["08:00", "20:00"], kind: "medication" },
+  { name: "Metformin", dosage: "500 mg", frequency: "twice", times: ["08:00", "20:00"], kind: "medication", followUp: true },
   { name: "Lisinopril", dosage: "10 mg", frequency: "once", times: ["08:30"], kind: "medication" },
   {
     name: "Amoxicillin",
@@ -32,6 +32,7 @@ const SAMPLES: Omit<CreateMedInput, "timeOfDayISO" | "timeHHmm" | "note" | "noti
     kind: "medication",
     endDate: endDateForDays(7),
   },
+  { name: "Methotrexate", dosage: "15 mg", frequency: "once", times: ["09:00"], kind: "medication", weekdays: [1] },
   { name: "Ibuprofen", dosage: "200 mg", frequency: "prn", times: ["08:00"], kind: "medication", asNeeded: true },
   { name: "Vitamin D3", dosage: "2000 IU", frequency: "once", times: ["08:00"], kind: "supplement" },
   { name: "Fish oil", dosage: "2 softgels", frequency: "once", times: ["08:00"], kind: "supplement" },
@@ -77,7 +78,7 @@ export default function TrackingScreen() {
           notify: false,
         });
       }
-      toast("info", "Added 4 medications and 4 supplements.");
+      toast("info", "Added 5 medications and 4 supplements.");
       await load();
     } catch {
       toast("error", "Couldn't add sample items.");
@@ -139,8 +140,8 @@ export default function TrackingScreen() {
           <Text style={styles.section}>Mockup</Text>
           <View style={[styles.card, { marginTop: 0, gap: 12 }]}>
             <Text style={styles.noteText}>
-              Load a mix to try everything: daily medications, a 7-day course, an as-needed item and
-              supplements. Sample items don&apos;t send reminders.
+              Load a mix to try everything: daily medications, a 7-day course, a Monday-only dose, an
+              as-needed item and supplements. Sample items don&apos;t send reminders.
             </Text>
             {sampleCount > 0 ? (
               <Button variant="ghost" onPress={onClearSamples} loading={busy}>

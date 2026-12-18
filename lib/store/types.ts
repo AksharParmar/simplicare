@@ -18,6 +18,10 @@ export type CreateMedInput = {
   asNeeded?: boolean;
   // Last day of a course (YYYY-MM-DD, inclusive). Nothing is scheduled after it.
   endDate?: string;
+  // Days of the week it's taken (0 = Sunday). Absent or all 7 means every day.
+  weekdays?: number[];
+  // One extra "still due" reminder 30 minutes later if it isn't checked off.
+  followUp?: boolean;
 };
 
 export type RawMed = {
@@ -34,6 +38,8 @@ export type RawMed = {
   kind?: ItemKind;
   asNeeded?: boolean;
   endDate?: string;
+  weekdays?: number[];
+  followUp?: boolean;
   createdAt: string;
 };
 

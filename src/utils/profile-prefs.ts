@@ -192,3 +192,15 @@ export function subscribeFocus(listener: (f: Focus | null) => void): () => void 
 export function inferFocus(kinds: ("medication" | "supplement")[]): Focus {
   return kinds.length > 0 && kinds.every((k) => k === "supplement") ? "supplements" : DEFAULT_FOCUS;
 }
+
+// Whether new medications get a "still due" follow-up by default. Set during
+// onboarding ("How firm should reminders be?"). Supplements never get one.
+const KEY_FOLLOW_UP = "prefs.follow-up-default";
+
+export async function getFollowUpDefault(): Promise<boolean> {
+  return storage.get<boolean>(KEY_FOLLOW_UP, true);
+}
+
+export async function setFollowUpDefault(on: boolean): Promise<void> {
+  await storage.set<boolean>(KEY_FOLLOW_UP, on);
+}

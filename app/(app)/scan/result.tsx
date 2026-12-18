@@ -30,6 +30,9 @@ import { LightBackground } from "../../../src/components/layout/LightBackground"
 import { NavHeader } from "../../../src/components/layout/NavHeader";
 import { Button } from "../../../src/components/primitives/Button";
 import { Field } from "../../../src/components/primitives/Field";
+import { KindPicker } from "../../../src/components/feature/KindPicker";
+import { useFocusPref } from "../../../src/hooks/useFocusPref";
+import { defaultKindFor, type ItemKind } from "../../../src/utils/item-kind";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { color, font } from "../../../src/theme/tokens";
@@ -47,6 +50,9 @@ export default function ScanResultScreen() {
   const uri = params.uri ?? null;
   const store = useStore();
 
+  const focus = useFocusPref();
+  // Scanned labels default from focus; the user confirms the type below.
+  const [kind, setKind] = useState<ItemKind>(() => defaultKindFor(focus));
   const [name, setName] = useState("");
   const [dose, setDose] = useState("");
   const [freq, setFreq] = useState<Freq>("once");
@@ -142,6 +148,8 @@ export default function ScanResultScreen() {
         times,
         timeOfDayISO: iso,
         note: note.trim() || undefined,
+        kind,
+        followUp: kind === "medication",
       });
       await scheduleMedReminder(created);
       // Pop back to the existing tabs (closing any modal and pushed screens on
@@ -219,8 +227,11 @@ export default function ScanResultScreen() {
 
             <View style={{ gap: 14, marginTop: 22 }}>
               <Animated.View entering={rise(0)}>
+                <KindPicker value={kind} onChange={setKind} />
+              </Animated.View>
+              <Animated.View entering={rise(0)}>
                 <Field
-                  label="Medication name"
+                  label={kind === "supplement" ? "Supplement name" : "Medication name"}
                   value={name}
                   onChangeText={edited(setName)}
                   placeholder="e.g. Metformin"

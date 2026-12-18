@@ -5,11 +5,13 @@ import type { CreateMedInput, RawAdherence, RawMed, Store } from "./types";
 // Mockup only: the Appwrite collection has no attributes for the new item
 // fields yet (and rejects unknown ones), so for cloud items they're kept in an
 // encrypted map on this device. The real build adds the attributes and drops this.
-type Extras = Pick<RawMed, "kind" | "asNeeded" | "endDate">;
+type Extras = Pick<RawMed, "kind" | "asNeeded" | "endDate" | "weekdays" | "followUp">;
 const EXTRAS_KEY = "mockup.cloud-extras";
 const readExtras = () => storage.get<Record<string, Extras>>(EXTRAS_KEY, {});
-function splitExtras<T extends Partial<CreateMedInput>>({ kind, asNeeded, endDate, ...rest }: T) {
+function splitExtras<T extends Partial<CreateMedInput>>({ kind, asNeeded, endDate, weekdays, followUp, ...rest }: T) {
   const extras: Extras = {};
+  if (weekdays !== undefined) extras.weekdays = weekdays;
+  if (followUp !== undefined) extras.followUp = followUp;
   if (kind !== undefined) extras.kind = kind;
   if (asNeeded !== undefined) extras.asNeeded = asNeeded;
   // "" clears an end date.

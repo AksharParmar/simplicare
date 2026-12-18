@@ -22,6 +22,9 @@ export type Medication = {
   kind: ItemKind;
   asNeeded: boolean;
   endDate?: string;
+  // Set only when limited to some days of the week (0 = Sunday).
+  weekdays?: number[];
+  followUp: boolean;
   createdAt: string;
 };
 
@@ -35,7 +38,10 @@ export function toMedication(raw: RawMed, taken: boolean): Medication {
     name: raw.name,
     dose: raw.dosage,
     dosage: raw.dosage,
-    freq: prettyFrequency(raw.frequency),
+    freq:
+      raw.weekdays?.length && raw.weekdays.length < 7
+        ? `${prettyFrequency(raw.frequency).replace(" daily", "")} · ${weekdayLabel(raw.weekdays)}`
+        : prettyFrequency(raw.frequency),
     time: formatHHmmTo12h(times[0]),
     timeHHmm: times[0],
     times,
@@ -47,6 +53,8 @@ export function toMedication(raw: RawMed, taken: boolean): Medication {
     kind: raw.kind ?? "medication",
     asNeeded: raw.asNeeded ?? raw.frequency === "prn",
     endDate: raw.endDate || undefined,
+    weekdays: raw.weekdays?.length && raw.weekdays.length < 7 ? [...raw.weekdays].sort() : undefined,
+    followUp: raw.followUp ?? false,
     createdAt: raw.createdAt,
   };
 }
@@ -135,6 +143,7 @@ export function isActiveOn(med: Medication, date: Dayjs): boolean {
   const day = date.startOf("day");
   if (created && day.isBefore(created)) return false;
   if (med.endDate && day.isAfter(dayjs(med.endDate), "day")) return false;
+  if (med.weekdays && !med.weekdays.includes(day.day())) return false;
   if (!med.intervalDays) return true;
   const anchor = created ?? dayjs().startOf("day");
   const diff = day.diff(anchor, "day");
@@ -222,4 +231,16 @@ export function courseProgress(med: Medication, on: Dayjs = dayjs()): CourseProg
 // End date for a course of `days` days starting today (inclusive).
 export function endDateForDays(days: number, from: Dayjs = dayjs()): string {
   return from.startOf("day").add(days - 1, "day").format("YYYY-MM-DD");
+}
+
+const WEEKDAY_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+// "Mon, Wed, Fri" / "Weekdays" / "Weekends".
+export function weekdayLabel(days: number[]): string {
+  const set = [...new Set(days)].sort();
+  const key = set.join(",");
+  if (key === "1,2,3,4,5") return "Weekdays";
+  if (key === "0,6") return "Weekends";
+  if (set.length === 1) return `${WEEKDAY_SHORT[set[0]]}s`;
+  return set.map((d) => WEEKDAY_SHORT[d]).join(", ");
 }

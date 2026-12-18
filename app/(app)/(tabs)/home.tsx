@@ -15,6 +15,7 @@ import {
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../lib/auth-context";
+import { cancelFollowUp } from "../../../lib/notifications";
 import { useStore } from "../../../lib/store";
 import {
   type Dose,
@@ -99,6 +100,7 @@ export default function HomeScreen() {
   // focus refreshes don't spin the pull-to-refresh indicator every time.
   const [loaded, setLoaded] = useState(false);
   // As-needed items aren't scheduled, so they sit apart with today's log.
+  const [streakScope, setStreakScope] = useState<"all" | "medications">("all");
   const [prn, setPrn] = useState<{ med: Medication; logged: string[] }[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -157,7 +159,13 @@ export default function HomeScreen() {
               .sort(),
           }))
       );
-      setHistory(buildHistory(meds, indexTaken(window), from));
+      // With both kinds, the streak and week strip follow medications only, so
+      // a skipped supplement never breaks a medication streak.
+      const hasMeds = meds.some((m) => m.kind === "medication");
+      const hasSupps = meds.some((m) => m.kind === "supplement");
+      const streakMeds = hasMeds && hasSupps ? meds.filter((m) => m.kind === "medication") : meds;
+      setStreakScope(hasMeds && hasSupps ? "medications" : "all");
+      setHistory(buildHistory(streakMeds, indexTaken(window), from));
     } finally {
       setLoaded(true);
     }
@@ -182,8 +190,9 @@ export default function HomeScreen() {
 
   const totalTaken = useMemo(() => doses.filter((d) => d.taken).length, [doses]);
   const next = useMemo(() => doses.find((d) => !d.taken), [doses]);
-  // Today counts (strip + streak) once every dose scheduled today is taken.
-  const todayDone = doses.length > 0 && totalTaken === doses.length;
+  // Today counts (strip + streak) once every dose in scope is taken.
+  const scoped = streakScope === "medications" ? doses.filter((d) => d.med.kind === "medication") : doses;
+  const todayDone = scoped.length > 0 && scoped.every((d) => d.taken);
   const weekStates = useMemo(
     () =>
       history.states.map((s, i): DayState =>
@@ -209,6 +218,7 @@ export default function HomeScreen() {
         time: dose.timeHHmm,
         taken: nextTaken,
       });
+      if (nextTaken) cancelFollowUp(dose.med.id, todayYMD, dose.timeHHmm);
     } catch {
       const reverted = [...doses];
       reverted[idx] = dose;
@@ -341,6 +351,7 @@ export default function HomeScreen() {
                   <AdherenceStrip
                     percent={percent}
                     streakDays={streak}
+                    streakNoun={streakScope === "medications" ? "medication" : undefined}
                     weekStates={weekStates}
                     todayIdx={history.todayIdx}
                     onPress={() => router.push("/(app)/calendar" as never)}
@@ -384,11 +395,14 @@ export default function HomeScreen() {
             GROUPS.map((g, gi) => {
               const items = doses.filter((d) => d.group === g);
               if (!items.length) return null;
+              // A single item needs no time-of-day header.
+              const solo = doses.length === 1;
               // Medications lead each time of day; supplements follow.
               if (mixed) items.sort((a, b) => (a.med.kind === b.med.kind ? 0 : a.med.kind === "medication" ? -1 : 1));
               const openSupps = items.filter((d) => d.med.kind === "supplement" && !d.taken);
               return (
                 <Animated.View key={g} entering={rise(gi + 2)}>
+                  {solo ? <View style={{ height: 20 }} /> : (
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                     <SectionLabel
                       leftIcon={<Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />}
@@ -409,6 +423,7 @@ export default function HomeScreen() {
                       </Pressable>
                     ) : null}
                   </View>
+                  )}
                   <View style={[styles.card, { paddingHorizontal: 16 }]}>
                     {items.map((d, i) => (
                       <MedRow

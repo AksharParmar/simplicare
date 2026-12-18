@@ -8,6 +8,7 @@ import { color, font, radius } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Icon, type IconName } from "../primitives/Icon";
 import { Segmented } from "../primitives/Segmented";
+import { Toggle } from "../primitives/Toggle";
 
 const fade = FadeIn.duration(200);
 const fadeOut = FadeOut.duration(120);
@@ -30,6 +31,76 @@ export function AsNeededPicker({ value, onChange }: { value: boolean; onChange: 
           No reminders and nothing counts as missed. Log it from Home when you take it.
         </Animated.Text>
       ) : null}
+    </View>
+  );
+}
+
+const DAY_LETTERS = ["S", "M", "T", "W", "T", "F", "S"];
+const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+
+// Which days of the week. Empty means every day. The anchor is the weekday
+// itself, so a Monday injection stays on Mondays whenever it was added.
+export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (days: number[]) => void }) {
+  const every = value.length === 0 || value.length === 7;
+  const toggle = (d: number) => {
+    haptic.selection();
+    const base = every ? [] : value;
+    const next = base.includes(d) ? base.filter((x) => x !== d) : [...base, d].sort();
+    onChange(next.length === 7 ? [] : next);
+  };
+  return (
+    <View style={{ gap: 7 }}>
+      <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+        <Text style={labelStyle}>Days</Text>
+        {every ? (
+          <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.teal }}>Every day</Text>
+        ) : (
+          <Pressable onPress={() => onChange([])} hitSlop={6} accessibilityRole="button">
+            <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.teal }}>Set to every day</Text>
+          </Pressable>
+        )}
+      </View>
+      <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+        {DAY_LETTERS.map((l, d) => {
+          const on = every || value.includes(d);
+          return (
+            <Pressable
+              key={d}
+              onPress={() => toggle(d)}
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={DAY_NAMES[d]}
+              style={{
+                width: 40,
+                height: 40,
+                borderRadius: 20,
+                alignItems: "center",
+                justifyContent: "center",
+                borderWidth: 1,
+                borderColor: on ? color.teal : color.inputBorder,
+                backgroundColor: on ? (every ? color.pale : color.teal) : color.surface,
+              }}
+            >
+              <Text style={{ fontFamily: font.medium, fontSize: 14, color: on ? (every ? color.teal2 : "#fff") : color.gray }}>
+                {l}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+// Medications only: one more nudge if a dose is still unchecked.
+export function FollowUpToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <View style={{ flex: 1 }}>
+        <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }}>Remind me again</Text>
+        <Text style={hintStyle}>One more nudge 30 minutes later if it isn&apos;t checked off.</Text>
+      </View>
+      <Toggle value={value} onValueChange={onChange} />
     </View>
   );
 }

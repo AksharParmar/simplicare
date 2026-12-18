@@ -13,6 +13,8 @@ export type DayState = "taken" | "missed" | "today" | "upcoming" | "none";
 type Props = {
   percent: number;
   streakDays: number;
+  // "medication" when the streak only counts medications (user tracks both).
+  streakNoun?: string;
   weekStates: DayState[];
   // Which column is today, so its label stays highlighted even once "taken".
   todayIdx?: number;
@@ -36,6 +38,7 @@ const STATE_WORDS: Record<DayState, string> = {
 export function AdherenceStrip({
   percent,
   streakDays,
+  streakNoun,
   weekStates,
   todayIdx,
   weekLabels = DEFAULT_LABELS,
@@ -64,7 +67,7 @@ export function AdherenceStrip({
             </View>
           </View>
           <Pill tone="pale" leftIcon={<Icon name="Flame" size={14} color={color.teal} />}>
-            {streakDays}-day streak
+            {streakDays}-day {streakNoun ? `${streakNoun} ` : ""}streak
           </Pill>
         </View>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
