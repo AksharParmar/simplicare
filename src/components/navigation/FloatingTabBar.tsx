@@ -125,10 +125,10 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   const pos = useSharedValue(activeSlot);
   const width = useSharedValue(slotW);
   useEffect(() => {
-    width.value = slotW;
+    width.set(slotW);
   }, [slotW, width]);
   useEffect(() => {
-    pos.value = withSpring(activeSlot, spring.snappy);
+    pos.set(withSpring(activeSlot, spring.snappy));
   }, [activeSlot, pos]);
 
   const pillStyle = useAnimatedStyle(() => {

@@ -7,10 +7,10 @@ export function usePressScale(to = 0.97) {
   const scale = useSharedValue(1);
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   const onPressIn = () => {
-    scale.value = withSpring(to, spring.snappy);
+    scale.set(withSpring(to, spring.snappy));
   };
   const onPressOut = () => {
-    scale.value = withSpring(1, spring.release);
+    scale.set(withSpring(1, spring.release));
   };
   return { style, onPressIn, onPressOut };
 }

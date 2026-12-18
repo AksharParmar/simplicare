@@ -98,15 +98,17 @@ function NavGate() {
 
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: color.screen } }}>
-      <Stack.Screen name="(auth)" />
-      <Stack.Screen name="(app)" />
+      {/* Swapping between the signed-out and signed-in worlds cross-fades. */}
+      <Stack.Screen name="(auth)" options={{ animation: "fade" }} />
+      <Stack.Screen name="(app)" options={{ animation: "fade" }} />
+      {/* AnimatedModal drives these two routes' enter/exit itself. */}
       <Stack.Screen
         name="quick-add"
-        options={{ presentation: "transparentModal", animation: "fade" }}
+        options={{ presentation: "transparentModal", animation: "none", gestureEnabled: false }}
       />
       <Stack.Screen
         name="delete-medication"
-        options={{ presentation: "transparentModal", animation: "fade" }}
+        options={{ presentation: "transparentModal", animation: "none", gestureEnabled: false }}
       />
     </Stack>
   );

@@ -25,10 +25,10 @@ export function Check({ done, onPress, size = 26, accent = color.teal }: Props) 
   const mounted = useRef(false);
 
   useEffect(() => {
-    fill.value = withSpring(done ? 1 : 0, spring.snappy);
+    fill.set(withSpring(done ? 1 : 0, spring.snappy));
     // Only celebrate real changes, not the initial render.
     if (mounted.current && done) {
-      pop.value = withSequence(withSpring(1.18, spring.pop), withSpring(1, spring.release));
+      pop.set(withSequence(withSpring(1.18, spring.pop), withSpring(1, spring.release)));
     }
     mounted.current = true;
   }, [done, fill, pop]);

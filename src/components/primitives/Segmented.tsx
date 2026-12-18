@@ -54,17 +54,17 @@ export function Segmented<T extends string>({
   const ready = useSharedValue(0);
 
   useEffect(() => {
-    segWidth.value = segW;
+    segWidth.set(segW);
   }, [segW, segWidth]);
 
   useEffect(() => {
     // Jump (don't animate) to the initial position before the first layout.
-    pos.value = ready.value ? withSpring(index, spring.snappy) : index;
+    pos.set(ready.get() ? withSpring(index, spring.snappy) : index);
   }, [index, pos, ready]);
 
   const onLayout = (e: LayoutChangeEvent) => {
     setWidth(e.nativeEvent.layout.width);
-    ready.value = 1;
+    ready.set(1);
   };
 
   const thumbStyle = useAnimatedStyle(() => ({

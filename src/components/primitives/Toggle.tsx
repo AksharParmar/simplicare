@@ -27,7 +27,7 @@ export function Toggle({ value, onValueChange, accent = color.teal, disabled }: 
   const held = useSharedValue(0);
 
   useEffect(() => {
-    on.value = withSpring(value ? 1 : 0, spring.snappy);
+    on.set(withSpring(value ? 1 : 0, spring.snappy));
   }, [value, on]);
 
   const trackStyle = useAnimatedStyle(() => ({
@@ -53,10 +53,10 @@ export function Toggle({ value, onValueChange, accent = color.teal, disabled }: 
         onValueChange(!value);
       }}
       onPressIn={() => {
-        if (!disabled) held.value = withSpring(1, spring.snappy);
+        if (!disabled) held.set(withSpring(1, spring.snappy));
       }}
       onPressOut={() => {
-        held.value = withSpring(0, spring.snappy);
+        held.set(withSpring(0, spring.snappy));
       }}
       hitSlop={8}
       accessibilityRole="switch"

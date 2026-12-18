@@ -60,7 +60,7 @@ export function Field({
   // Border colour and a soft focus ring ease in/out instead of snapping.
   const focus = useSharedValue(0);
   useEffect(() => {
-    focus.value = withTiming(focused ? 1 : 0, timing.fast);
+    focus.set(withTiming(focused ? 1 : 0, timing.fast));
   }, [focused, focus]);
   const borderStyle = useAnimatedStyle(() => ({
     borderColor: interpolateColor(focus.value, [0, 1], [idleBorder, color.teal]),
