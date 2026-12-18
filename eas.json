@@ -1,0 +1,43 @@
+{
+  "cli": {
+    "version": ">= 12.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "development": {
+      "developmentClient": true,
+      "distribution": "internal"
+    },
+    "preview": {
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_APPWRITE_ENDPOINT": "https://nyc.cloud.appwrite.io/v1",
+        "EXPO_PUBLIC_APPWRITE_PROJECT_ID": "68913c5a0028dc9c044e",
+        "EXPO_PUBLIC_APPWRITE_PLATFORM": "com.aksharparmar.simplicare",
+        "EXPO_PUBLIC_APPWRITE_DB_ID": "689964ee0018a205781b",
+        "EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID": "689964f400017486e6d5",
+        "EXPO_PUBLIC_APPWRITE_ADHERENCE_COLLECTION_ID": "adherence"
+      }
+    },
+    "production": {
+      "autoIncrement": true,
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_APPWRITE_ENDPOINT": "https://nyc.cloud.appwrite.io/v1",
+        "EXPO_PUBLIC_APPWRITE_PROJECT_ID": "68913c5a0028dc9c044e",
+        "EXPO_PUBLIC_APPWRITE_PLATFORM": "com.aksharparmar.simplicare",
+        "EXPO_PUBLIC_APPWRITE_DB_ID": "689964ee0018a205781b",
+        "EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID": "689964f400017486e6d5",
+        "EXPO_PUBLIC_APPWRITE_ADHERENCE_COLLECTION_ID": "adherence"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

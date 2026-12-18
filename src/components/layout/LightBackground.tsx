@@ -1,0 +1,23 @@
+import { LinearGradient } from "expo-linear-gradient";
+import type { ReactNode } from "react";
+import { StyleSheet, View, type ViewStyle } from "react-native";
+import { color } from "../../theme/tokens";
+
+type Props = {
+  children?: ReactNode;
+  style?: ViewStyle;
+};
+
+export function LightBackground({ children, style }: Props) {
+  return (
+    <View style={[{ flex: 1, backgroundColor: color.screen }, style]}>
+      <LinearGradient
+        colors={["rgba(225,245,238,0.9)", "rgba(225,245,238,0)"]}
+        start={{ x: 0.5, y: 0 }}
+        end={{ x: 0.5, y: 0.55 }}
+        style={StyleSheet.absoluteFill}
+      />
+      {children}
+    </View>
+  );
+}

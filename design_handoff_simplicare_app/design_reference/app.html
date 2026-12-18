@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="../assets/icon-monogram.svg">
+<title>SimpliCare — Prototype</title>
+<link rel="stylesheet" href="sc-app.css">
+<style>
+  html, body { margin: 0; height: 100%; }
+  body { background: #E5E7E3; display: flex; align-items: center; justify-content: center; min-height: 100vh; overflow: hidden; font-family: var(--ui); }
+  #stage { transform-origin: center center; }
+  .phone { width: 390px; height: 844px; background: #000; border-radius: 52px; padding: 11px; box-shadow: 0 40px 90px rgba(4,52,44,0.32); position: relative; }
+  .screen { width: 100%; height: 100%; border-radius: 42px; overflow: hidden; position: relative; background: #04342C; }
+  .notch { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 120px; height: 32px; background: #000; border-radius: 0 0 18px 18px; z-index: 60; }
+  .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 55; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 28px 7px; font-size: 13px; font-weight: 600; font-family: var(--ui); pointer-events: none; }
+  .home-ind { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 130px; height: 5px; border-radius: 99px; background: rgba(0,0,0,0.25); z-index: 56; }
+  .home-ind.light { background: rgba(255,255,255,0.5); }
+</style>
+</head>
+<body>
+  <div id="stage">
+    <div class="phone">
+      <div class="notch"></div>
+      <div class="statusbar" id="sbar"><span>9:41</span><span style="display:flex;gap:5px;align-items:center;">􀙇 􀛨 􀋦</span></div>
+      <div class="screen" id="root"></div>
+      <div class="home-ind" id="homeind"></div>
+    </div>
+  </div>
+  <div id="tweakroot"></div>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <script src="scdata.js"></script>
+  <script type="text/babel" src="kit.jsx"></script>
+  <script type="text/babel" src="screens-auth.jsx"></script>
+  <script type="text/babel" src="screens-core.jsx"></script>
+  <script type="text/babel" src="screens-history-ai.jsx"></script>
+  <script type="text/babel" src="screens-profile.jsx"></script>
+  <script type="text/babel" src="tweaks-panel.jsx"></script>
+  <script type="text/babel" src="sc-tweaks.jsx"></script>
+  <script type="text/babel">
+    const { useState, useEffect } = React;
+    const FOREST = new Set(["splash","onb1","onb2","onb3","signin","signup","forgot","onbdone","stats","scancapture","push"]);
+
+    function App() {
+      const init = (location.hash || "#splash").slice(1);
+      const [route, setRoute] = useState({ name: init || "splash" });
+      const [meds, setMeds] = useState(window.SC_SEED.map(m => ({ ...m })));
+      const go = (name, id) => { setRoute({ name, id }); location.hash = name; window.scrollTo(0,0); const r = document.getElementById('root'); if (r) r.scrollTop = 0; };
+      const toggle = id => setMeds(ms => ms.map(m => m.id === id ? { ...m, taken: !m.taken } : m));
+      const med = route.id ? meds.find(m => m.id === route.id) : null;
+
+      useEffect(() => {
+        const light = FOREST.has(route.name);
+        document.getElementById('sbar').style.color = light ? "#fff" : "#1C1C1E";
+        document.getElementById('homeind').className = "home-ind" + (light ? " light" : "");
+      }, [route]);
+
+      const S = {
+        splash: <ScreenSplash go={go}/>,
+        onb1: <ScreenOnboarding go={go} slide={1}/>, onb2: <ScreenOnboarding go={go} slide={2}/>, onb3: <ScreenOnboarding go={go} slide={3}/>,
+        signin: <ScreenSignIn go={go}/>, signup: <ScreenSignUp go={go}/>, forgot: <ScreenForgot go={go}/>, onbdone: <ScreenOnbDone go={go}/>,
+        home: <ScreenHome go={go} meds={meds} toggle={toggle}/>, quickadd: <ScreenQuickAdd go={go}/>,
+        detail: <ScreenDetail go={go} med={med}/>, edit: <ScreenEdit go={go} med={med}/>, delete: <ScreenDelete go={go} med={med}/>, empty: <ScreenEmpty go={go}/>,
+        calendar: <ScreenCalendar go={go}/>, stats: <ScreenStats go={go}/>, history: <ScreenMedHistory go={go} med={med}/>,
+        aichat: <ScreenAIChat go={go}/>, scancapture: <ScreenScanCapture go={go}/>, scanresult: <ScreenScanResult go={go}/>,
+        profile: <ScreenProfile go={go}/>, notif: <ScreenNotif go={go}/>, account: <ScreenAccount go={go}/>, push: <ScreenPush go={go}/>,
+      };
+      const MAIN = new Set(["home","empty","detail","edit","calendar","stats","history","scanresult","profile","notif","account"]);
+      const TABACTIVE = { home:"home", scancapture:"scancapture", aichat:"aichat", profile:"profile", notif:"profile", account:"profile" };
+      return <>{S[route.name] || S.splash}{MAIN.has(route.name) && <TabBar go={go} active={TABACTIVE[route.name] || ""}/>}</>;
+    }
+    ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+    function TweakHost() { const [t, setTweak] = useSCTweaks(); return <SCTweakPanel t={t} setTweak={setTweak}/>; }
+    ReactDOM.createRoot(document.getElementById("tweakroot")).render(<TweakHost/>);
+
+    function fit() {
+      const s = Math.min(1, (window.innerHeight - 36) / 844, (window.innerWidth - 36) / 390);
+      document.getElementById('stage').style.transform = `scale(${s})`;
+    }
+    window.addEventListener('resize', fit); fit();
+  </script>
+</body>
+</html>

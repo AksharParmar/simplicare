@@ -1,0 +1,130 @@
+/* ============================================================
+   SimpliCare — App UI (hybrid: texture + restrained glass)
+   Tweakable via CSS vars on :root (set by the Tweaks panel).
+   ============================================================ */
+@import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter:wght@300;400;500&display=swap');
+
+:root {
+  /* palette */
+  --forest: #04342C;
+  --forest-2: #0A4A3E;
+  --teal: #1D9E75;
+  --sage: #5DCAA5;
+  --pale: #E1F5EE;
+  --ink: #1C1C1E;
+  --gray: #888780;
+  --surface: #FFFFFF;
+  --screen: #F5F5F5;
+  --danger: #C0492F;
+
+  /* tweakable */
+  --sc-accent: #1D9E75;        /* accent (teal / forest / sage) */
+  --sc-accent-ink: #04342C;    /* deep tone paired w/ accent */
+  --sc-blur: 18px;             /* glass blur amount; 0 = off */
+  --sc-radius: 22px;           /* card radius (soft vs sharp) */
+  --sc-radius-sm: 14px;
+  --sc-radius-pill: 999px;
+  --sc-app-icon: url(../assets/icon-monogram-forest.svg);
+
+  /* type */
+  --serif: 'Instrument Serif', Georgia, serif;
+  --ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+/* ---- Immersive textured background (forest) ---- */
+.sc-bg-forest {
+  background:
+    radial-gradient(120% 80% at 12% 0%, rgba(93,202,165,0.20), transparent 55%),
+    radial-gradient(120% 90% at 92% 18%, rgba(29,158,117,0.22), transparent 50%),
+    linear-gradient(160deg, #063b31 0%, #04342C 45%, #022a23 100%);
+  position: relative;
+}
+.sc-bg-forest::after {
+  /* fine grain texture */
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.5'/%3E%3C/svg%3E");
+  opacity: 0.06; mix-blend-mode: overlay;
+}
+.sc-bg-light {
+  background:
+    radial-gradient(110% 70% at 50% -10%, rgba(225,245,238,0.9), transparent 60%),
+    var(--screen);
+}
+
+/* ---- Glass surfaces ---- */
+.glass {
+  background: rgba(255,255,255,0.10);
+  backdrop-filter: blur(var(--sc-blur)) saturate(115%);
+  -webkit-backdrop-filter: blur(var(--sc-blur)) saturate(115%);
+  border: 1px solid rgba(255,255,255,0.22);
+  box-shadow: 0 8px 30px rgba(0,0,0,0.18), inset 0 1px 0 rgba(255,255,255,0.25);
+  border-radius: var(--sc-radius);
+}
+.glass-light {
+  /* glass over light/photographic content */
+  background: rgba(255,255,255,0.66);
+  backdrop-filter: blur(var(--sc-blur)) saturate(125%);
+  -webkit-backdrop-filter: blur(var(--sc-blur)) saturate(125%);
+  border: 1px solid rgba(255,255,255,0.8);
+  box-shadow: 0 10px 34px rgba(4,52,44,0.12);
+  border-radius: var(--sc-radius);
+}
+.card {
+  background: var(--surface);
+  border: 1px solid rgba(0,0,0,0.07);
+  border-radius: var(--sc-radius);
+  box-shadow: 0 1px 2px rgba(4,52,44,0.04);
+}
+
+/* ---- Type roles ---- */
+.t-serif { font-family: var(--serif); font-weight: 400; }
+.t-ui { font-family: var(--ui); }
+.t-greet { font-family: var(--serif); font-size: 30px; line-height: 1.08; color: var(--ink); }
+.t-h1 { font-family: var(--serif); font-size: 38px; line-height: 1.05; color: var(--ink); }
+.t-h2 { font-family: var(--serif); font-size: 26px; line-height: 1.12; color: var(--ink); }
+.t-label { font-family: var(--ui); font-size: 13px; color: var(--gray); font-weight: 400; }
+.t-body { font-family: var(--ui); font-size: 15px; color: var(--ink); font-weight: 400; line-height: 1.5; }
+.t-cap { font-family: var(--ui); font-size: 12px; color: var(--gray); }
+.t-sec { font-family: var(--ui); font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gray); }
+.em-care { font-style: italic; color: var(--sc-accent); }
+
+/* ---- Buttons ---- */
+.btn { height: 54px; border-radius: var(--sc-radius-sm); font-family: var(--ui); font-size: 16px;
+  font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 8px;
+  cursor: pointer; border: none; width: 100%; transition: transform .12s, opacity .12s, background .2s; }
+.btn:active { transform: scale(0.98); }
+.btn-primary { background: var(--sc-accent); color: #fff; }
+.btn-ghost { background: transparent; border: 1px solid var(--sc-accent); color: var(--sc-accent); }
+.btn-glass { background: rgba(255,255,255,0.16); border: 1px solid rgba(255,255,255,0.34); color: #fff;
+  backdrop-filter: blur(var(--sc-blur)); -webkit-backdrop-filter: blur(var(--sc-blur)); }
+.btn-danger { background: transparent; border: 1px solid rgba(192,73,47,0.45); color: var(--danger); }
+
+/* ---- Inputs ---- */
+.field-label { font-family: var(--ui); font-size: 13px; color: var(--gray); margin-bottom: 7px; display: block; }
+.field { height: 52px; border-radius: var(--sc-radius-sm); padding: 0 15px; width: 100%;
+  font-family: var(--ui); font-size: 16px; color: var(--ink); outline: none;
+  background: var(--surface); border: 1px solid #D3D1C7; transition: border .15s, box-shadow .15s; }
+.field:focus { border-color: var(--sc-accent); box-shadow: 0 0 0 3px rgba(29,158,117,0.14); }
+.field-glass { background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.3); color: #fff;
+  backdrop-filter: blur(var(--sc-blur)); -webkit-backdrop-filter: blur(var(--sc-blur)); }
+.field-glass::placeholder { color: rgba(255,255,255,0.6); }
+
+/* scrollbars hidden inside phone */
+.sc-scroll::-webkit-scrollbar { display: none; }
+.sc-scroll { scrollbar-width: none; padding-bottom: 96px; }
+
+/* ---- Animations ---- */
+@keyframes sc-shimmer { 0% { background-position: -120% 0; } 100% { background-position: 220% 0; } }
+.shimmer-care {
+  background: linear-gradient(100deg, var(--sage) 30%, #ffffff 50%, var(--sage) 70%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  animation: sc-shimmer 3.2s ease-in-out infinite;
+}
+@keyframes sc-rise { from { transform: translateY(14px); } to { transform: translateY(0); } }
+.rise { animation: sc-rise .55s cubic-bezier(.2,.7,.2,1); }
+@keyframes sc-fade { from { transform: translateY(6px); } to { transform: translateY(0); } }
+.fade { animation: sc-fade .5s ease; }
+@keyframes sc-pulse { 0%,100% { opacity: .5; } 50% { opacity: 1; } }

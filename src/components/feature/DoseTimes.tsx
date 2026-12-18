@@ -1,0 +1,84 @@
+import { Pressable, Text, View } from "react-native";
+import { color, font } from "../../theme/tokens";
+import { Icon } from "../primitives/Icon";
+import type { Freq } from "./FrequencyPicker";
+import { TimePicker } from "./TimePicker";
+
+type Props = {
+  freq: Freq;
+  times: string[];
+  onChange: (times: string[]) => void;
+};
+
+const ORDINALS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
+const MAX_TIMES = 8;
+
+function labelFor(i: number, count: number): string {
+  if (count <= 1) return "Time";
+  return `${ORDINALS[i] ?? `${i + 1}th`} dose`;
+}
+
+export function DoseTimes({ freq, times, onChange }: Props) {
+  const setAt = (i: number, v: string) => {
+    const next = [...times];
+    next[i] = v;
+    onChange(next);
+  };
+  const add = () => {
+    if (times.length >= MAX_TIMES) return;
+    onChange([...times, "12:00"]);
+  };
+  const removeAt = (i: number) => onChange(times.filter((_, idx) => idx !== i));
+
+  const variable = freq === "custom" || freq === "everyX";
+  const canRemove = variable && times.length > 1;
+  const canAdd = variable && times.length < MAX_TIMES;
+
+  return (
+    <View style={{ gap: 12 }}>
+      {times.map((t, i) => (
+        <View key={i}>
+          <View
+            style={{
+              flexDirection: "row",
+              alignItems: "center",
+              justifyContent: "space-between",
+              marginBottom: 7,
+            }}
+          >
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
+              {labelFor(i, times.length)}
+            </Text>
+            {canRemove ? (
+              <Pressable onPress={() => removeAt(i)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Icon name="X" size={14} color={color.danger} />
+                <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.danger }}>Remove</Text>
+              </Pressable>
+            ) : null}
+          </View>
+          <TimePicker value={t} onChange={(v) => setAt(i, v)} />
+        </View>
+      ))}
+
+      {canAdd ? (
+        <Pressable
+          onPress={add}
+          style={{
+            flexDirection: "row",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 6,
+            paddingVertical: 10,
+            borderRadius: 12,
+            borderWidth: 1,
+            borderColor: color.inputBorder,
+            borderStyle: "dashed",
+          }}
+        >
+          <Icon name="Plus" size={16} color={color.teal} />
+          <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Add another time</Text>
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}

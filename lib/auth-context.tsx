@@ -1,0 +1,257 @@
+// Auth provider — local (guest) vs cloud user, sign-up/in/out, account deletion, password reset & email verification.
+import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { ID } from "react-native-appwrite";
+import { CHAT_FUNCTION_ID, account, functions } from "./appwrite";
+import { migrateLocalToCloud, type MigrationResult } from "./migration";
+import { rescheduleAllReminders } from "./notifications";
+import { clearLocalProfilePhoto } from "./photo-service";
+import { createCloudStore } from "./store/cloud";
+import { storage } from "../src/utils/storage";
+
+export type AppUser =
+  | { kind: "local"; id: "local"; name: string }
+  | { kind: "cloud"; id: string; name: string; email: string };
+
+type AuthMode = "local" | "cloud";
+
+export type SignUpResult = {
+  error: string | null;
+  migration?: MigrationResult | null;
+};
+
+type AuthContextType = {
+  user: AppUser | null;
+  isLocal: boolean;
+  isLoadingUser: boolean;
+  signUp: (params: { email: string; password: string; name: string }) => Promise<SignUpResult>;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  useLocal: (name: string) => Promise<void>;
+  signOut: () => Promise<void>;
+  deleteAccount: () => Promise<string | null>;
+  refreshUser: () => Promise<void>;
+  requestPasswordReset: (email: string, redirectUrl: string) => Promise<string | null>;
+  sendEmailVerification: (redirectUrl: string) => Promise<string | null>;
+  updateLocalName: (name: string) => Promise<void>;
+};
+
+const AuthContext = createContext<AuthContextType | undefined>(undefined);
+
+const KEY_AUTH_MODE = "auth_mode";
+const KEY_LOCAL_NAME = "local-user-name";
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [isLoadingUser, setIsLoadingUser] = useState<boolean>(true);
+
+  useEffect(() => {
+    bootstrap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const bootstrap = async () => {
+    setIsLoadingUser(true);
+    try {
+      const mode = await storage.get<AuthMode | null>(KEY_AUTH_MODE, null);
+      if (mode === "local") {
+        const name = await storage.get<string>(KEY_LOCAL_NAME, "");
+        setUser({ kind: "local", id: "local", name });
+      } else if (mode === "cloud") {
+        try {
+          const me = await account.get();
+          setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+        } catch {
+          await storage.set<AuthMode | null>(KEY_AUTH_MODE, null);
+          setUser(null);
+        }
+      } else {
+        // No mode set yet — fall back to detecting any existing cloud session.
+        try {
+          const me = await account.get();
+          await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+          setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+        } catch {
+          setUser(null);
+        }
+      }
+    } finally {
+      setIsLoadingUser(false);
+    }
+  };
+
+  const refreshUser = async () => {
+    if (user?.kind === "local") {
+      const name = await storage.get<string>(KEY_LOCAL_NAME, user.name);
+      setUser({ kind: "local", id: "local", name });
+      return;
+    }
+    try {
+      const me = await account.get();
+      setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+    } catch {
+      setUser(null);
+    }
+  };
+
+  const signUp: AuthContextType["signUp"] = async ({ email, password, name }) => {
+    try {
+      const e = email.trim().toLowerCase();
+      const p = password.trim();
+      const n = name.trim();
+      await account.create(ID.unique(), e, p, n || undefined);
+      await account.createEmailPasswordSession(e, p);
+      const me = await account.get();
+
+      // If the user was in local mode before signing up, move their data over
+      // before flipping the mode flag. Failures here don't block sign-up — we
+      // log and surface partial-migration state to the caller.
+      let migration: MigrationResult | null = null;
+      try {
+        migration = await migrateLocalToCloud(me.$id);
+        if (migration && migration.medsMigrated > 0) {
+          const cloudStore = createCloudStore(me.$id);
+          const newMeds = await cloudStore.meds.list();
+          await rescheduleAllReminders(newMeds);
+        }
+      } catch (err) {
+        if (__DEV__) console.warn("[auth] migration step failed", err);
+      }
+
+      await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+      setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+      return { error: null, migration };
+    } catch (err) {
+      return { error: readMessage(err, "An error occurred during sign up.") };
+    }
+  };
+
+  const signIn: AuthContextType["signIn"] = async (email, password) => {
+    try {
+      const e = email.trim().toLowerCase();
+      const p = password.trim();
+      await account.createEmailPasswordSession(e, p);
+      await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+      const me = await account.get();
+      setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+      return null;
+    } catch (err) {
+      return readMessage(err, "An error occurred during sign in.");
+    }
+  };
+
+  const useLocal: AuthContextType["useLocal"] = async (name) => {
+    const trimmed = name.trim() || "Friend";
+    await storage.set<AuthMode>(KEY_AUTH_MODE, "local");
+    await storage.set<string>(KEY_LOCAL_NAME, trimmed);
+    setUser({ kind: "local", id: "local", name: trimmed });
+  };
+
+  const updateLocalName: AuthContextType["updateLocalName"] = async (name) => {
+    if (user?.kind !== "local") return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    await storage.set<string>(KEY_LOCAL_NAME, trimmed);
+    setUser({ kind: "local", id: "local", name: trimmed });
+  };
+
+  const signOut = async () => {
+    const wasLocal = user?.kind === "local";
+    if (user?.kind === "cloud") {
+      try {
+        await account.deleteSession("current");
+      } catch {
+        /* ignore */
+      }
+    }
+    await storage.set<AuthMode | null>(KEY_AUTH_MODE, null);
+    setUser(null);
+    // Local mode's photo lives on this device only; clear it so the next
+    // local user (different name) doesn't inherit the previous photo. Cloud
+    // photos live on Appwrite and reload automatically per account.
+    if (wasLocal) {
+      await clearLocalProfilePhoto();
+    }
+  };
+
+  // Calls the `delete-account` function, which purges the user's cloud data
+  // and deletes the user record server-side (the client SDK can't self-delete).
+  // Returns null on success, or an error message for the UI.
+  const deleteAccount: AuthContextType["deleteAccount"] = async () => {
+    if (user?.kind !== "cloud") return "No cloud account to delete.";
+    try {
+      const execution = await functions.createExecution(
+        CHAT_FUNCTION_ID,
+        JSON.stringify({ action: "delete-account" }),
+        false // synchronous — we need to know it worked before clearing state
+      );
+      let ok = execution.responseStatusCode < 400;
+      try {
+        const parsed = JSON.parse(execution.responseBody || "{}") as { ok?: boolean };
+        ok = ok && parsed.ok === true;
+      } catch {
+        ok = false;
+      }
+      if (!ok) return "Couldn't delete your account. Please try again or contact support.";
+    } catch {
+      return "Couldn't delete your account. Please check your connection and try again.";
+    }
+    // The user record is gone, so every session is already invalid — just
+    // clear local state. deleteSession would 401; don't bother.
+    await storage.set<AuthMode | null>(KEY_AUTH_MODE, null);
+    setUser(null);
+    return null;
+  };
+
+  const requestPasswordReset: AuthContextType["requestPasswordReset"] = async (email, redirectUrl) => {
+    try {
+      await account.createRecovery(email.trim().toLowerCase(), redirectUrl);
+      return null;
+    } catch (err) {
+      return readMessage(err, "Could not send reset link.");
+    }
+  };
+
+  // Sends a verification email to the signed-in user. `redirectUrl` is a deep
+  // link that opens the in-app verify-email screen to complete confirmation.
+  const sendEmailVerification: AuthContextType["sendEmailVerification"] = async (redirectUrl) => {
+    try {
+      await account.createVerification(redirectUrl);
+      return null;
+    } catch (err) {
+      return readMessage(err, "Could not send verification email.");
+    }
+  };
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      user,
+      isLocal: user?.kind === "local",
+      isLoadingUser,
+      signUp,
+      signIn,
+      useLocal,
+      signOut,
+      deleteAccount,
+      refreshUser,
+      requestPasswordReset,
+      sendEmailVerification,
+      updateLocalName,
+    }),
+    [user, isLoadingUser]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+function readMessage(err: unknown, fallback: string): string {
+  if (err && typeof err === "object" && "message" in err && typeof (err as { message: unknown }).message === "string") {
+    return (err as { message: string }).message;
+  }
+  return fallback;
+}
+
+export function useAuth(): AuthContextType {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be inside of the AuthProvider");
+  return ctx;
+}

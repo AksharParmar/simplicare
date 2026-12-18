@@ -1,0 +1,101 @@
+// Guest name entry -> creates a local (device-only) profile -> Home.
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useAuth } from "../../lib/auth-context";
+import { requestPermissions } from "../../lib/notifications";
+import { ForestBackground } from "../../src/components/layout/ForestBackground";
+import { NavHeader } from "../../src/components/layout/NavHeader";
+import { Button } from "../../src/components/primitives/Button";
+import { Field } from "../../src/components/primitives/Field";
+import { color, font } from "../../src/theme/tokens";
+
+export default function LocalSetupScreen() {
+  const router = useRouter();
+  const { useLocal } = useAuth();
+  const [name, setName] = useState("");
+  const [continuing, setContinuing] = useState(false);
+
+  const onContinue = async () => {
+    setContinuing(true);
+    try {
+      // Ask for notifications while we're still on this screen (more contextual
+      // than after we land on Home).
+      await requestPermissions();
+      // useLocal is a context method (enters local/guest mode), not a React hook.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      await useLocal(name);
+      // Navigate explicitly — the NavGate no longer auto-redirects local users
+      // out of (auth) (guests need to be able to reach sign-up/sign-in).
+      router.replace("/(app)/home" as never);
+    } finally {
+      setContinuing(false);
+    }
+  };
+
+  return (
+    <ForestBackground>
+      <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
+        <KeyboardAvoidingView
+          style={{ flex: 1 }}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
+        >
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={{ paddingHorizontal: 26, paddingTop: 24, paddingBottom: 40, flexGrow: 1 }}
+          >
+            <NavHeader light onBack={() => router.back()} />
+
+            <View style={{ flex: 1, justifyContent: "center" }}>
+              <Text style={{ fontFamily: font.serif, fontSize: 40, color: "#fff", lineHeight: 42 }}>
+                What should we{"\n"}
+                <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>call you</Text>?
+              </Text>
+              <Text
+                style={{
+                  fontFamily: font.light,
+                  fontSize: 16,
+                  color: color.whiteAlpha.a70,
+                  marginTop: 12,
+                }}
+              >
+                Your medications stay on this device. You can sync to the cloud anytime from Profile.
+              </Text>
+
+              <View style={{ marginTop: 30 }}>
+                <Field
+                  glass
+                  label="Your name"
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="e.g. Akshar"
+                  autoCapitalize="words"
+                  textContentType="givenName"
+                />
+              </View>
+            </View>
+
+            <View style={{ gap: 12 }}>
+              <Button onPress={onContinue} loading={continuing} disabled={!name.trim()}>
+                Continue
+              </Button>
+              <Pressable onPress={() => router.replace("/(auth)/sign-up" as never)} hitSlop={6}>
+                <Text
+                  style={{
+                    fontFamily: font.regular,
+                    fontSize: 13,
+                    color: color.whiteAlpha.a60,
+                    textAlign: "center",
+                  }}
+                >
+                  or create an account for cloud sync
+                </Text>
+              </Pressable>
+            </View>
+          </ScrollView>
+        </KeyboardAvoidingView>
+      </SafeAreaView>
+    </ForestBackground>
+  );
+}

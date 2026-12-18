@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="icon" type="image/svg+xml" href="../assets/icon-monogram.svg">
+<title>SimpliCare — All 24 Screens</title>
+<link rel="stylesheet" href="sc-app.css">
+<style>
+  html, body { margin: 0; }
+  body { background: #ECEEEA; font-family: var(--ui); color: var(--ink); padding: 40px 40px 80px; }
+  .head { max-width: 1240px; margin: 0 auto 8px; display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+  .head h1 { font-family: var(--serif); font-size: 44px; font-weight: 400; margin: 0; }
+  .head .sub { color: var(--gray); font-size: 15px; margin-top: 6px; }
+  .openbtn { background: var(--teal); color: #fff; text-decoration: none; padding: 12px 20px; border-radius: 12px; font-size: 14px; font-weight: 500; }
+  .wrap { max-width: 1240px; margin: 0 auto; }
+  .grouplabel { font-size: 12px; font-weight: 500; letter-spacing: 0.1em; text-transform: uppercase; color: var(--gray); margin: 40px 0 18px; padding-bottom: 10px; border-bottom: 1px solid rgba(0,0,0,0.1); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(186px, 1fr)); gap: 30px 22px; }
+  .tile { display: flex; flex-direction: column; gap: 11px; }
+  .frame { width: 186px; height: 402px; border-radius: 30px; overflow: hidden; position: relative; background: #04342C; box-shadow: 0 14px 36px rgba(4,52,44,0.18); border: 5px solid #0c0c0c; cursor: pointer; transition: transform .15s; }
+  .frame:hover { transform: translateY(-3px); }
+  .mini { width: 390px; height: 844px; position: absolute; top: 0; left: 0; transform: scale(0.4513); transform-origin: top left; }
+  .cap { display: flex; gap: 8px; align-items: baseline; }
+  .num { font-family: var(--serif); font-size: 17px; color: var(--teal); min-width: 22px; }
+  .ctitle { font-size: 13.5px; font-weight: 500; }
+  .cdesc { font-size: 12px; color: var(--gray); line-height: 1.35; padding-left: 30px; margin-top: -6px; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <div>
+      <h1>Simpli<span style="font-style:italic;color:var(--teal)">care</span><span style="color:var(--teal)">.</span> — 24 screens</h1>
+      <div class="sub">Hybrid texture + glass · tap any screen to open it live in the prototype</div>
+    </div>
+    <a class="openbtn" href="app.html#splash" target="_blank">Open prototype →</a>
+  </div>
+  <div class="wrap" id="wrap"></div>
+
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+  <script src="scdata.js"></script>
+  <script type="text/babel" src="kit.jsx"></script>
+  <script type="text/babel" src="screens-auth.jsx"></script>
+  <script type="text/babel" src="screens-core.jsx"></script>
+  <script type="text/babel" src="screens-history-ai.jsx"></script>
+  <script type="text/babel" src="screens-profile.jsx"></script>
+  <script type="text/babel" src="tweaks-panel.jsx"></script>
+  <script type="text/babel" src="sc-tweaks.jsx"></script>
+  <script type="text/babel">
+    const noop = () => {};
+    const GAL_MAIN = new Set(["home","empty","detail","edit","calendar","stats","history","scanresult","profile","notif","account"]);
+    const GAL_ACT = { home:"home", profile:"profile", notif:"profile", account:"profile" };
+    const m1 = window.SC_SEED[1];
+    const GROUPS = [
+      ["Auth & onboarding", [
+        ["01","Splash / launch","Animated wordmark, glass shimmer on \u201ccare\u201d","splash", <ScreenSplash go={noop}/>],
+        ["02","Onboarding — value prop","Glass hero card over textured teal","onb1", <ScreenOnboarding go={noop} slide={1}/>],
+        ["03","Onboarding — how it works","Three glass step cards","onb2", <ScreenOnboarding go={noop} slide={2}/>],
+        ["04","Onboarding — permission","Notification request, allow / skip","onb3", <ScreenOnboarding go={noop} slide={3}/>],
+        ["05","Sign in","Serif heading, glass fields, teal CTA","signin", <ScreenSignIn go={noop}/>],
+        ["06","Sign up","Separate screen, glass form","signup", <ScreenSignUp go={noop}/>],
+        ["07","Forgot password","Email entry + confirmation state","forgot", <ScreenForgot go={noop}/>],
+      ]],
+      ["Core — daily use", [
+        ["08","Home / dashboard","Greeting, next-dose glass card, grouped list, FAB","home", <ScreenHome go={noop} meds={window.SC_SEED} toggle={noop}/>],
+        ["09","Quick-add modal","Glass bottom sheet over blurred home","quickadd", <ScreenQuickAdd go={noop}/>],
+        ["10","Medication detail","Serif name, schedule, adherence mini-graph","detail", <ScreenDetail go={noop} med={m1}/>],
+        ["11","Medication edit","Editable fields, native time picker","edit", <ScreenEdit go={noop} med={m1}/>],
+        ["12","Delete confirmation","Glass modal, destructive + cancel","delete", <ScreenDelete go={noop} med={m1}/>],
+        ["13","Empty state","Serif prompt + glass CTA card","empty", <ScreenEmpty go={noop}/>],
+      ]],
+      ["History & adherence", [
+        ["14","Adherence calendar","7-day + monthly grid","calendar", <ScreenCalendar go={noop}/>],
+        ["15","Streak & stats","Large serif streak, glass stat cards","stats", <ScreenStats go={noop}/>],
+        ["16","Per-medication history","Taken / missed log","history", <ScreenMedHistory go={noop} med={m1}/>],
+      ]],
+      ["AI & scan", [
+        ["17","AI chat — Gemini","Glass bubbles, disclaimer pill","aichat", <ScreenAIChat go={noop}/>],
+        ["18","Photo scan — capture","Viewfinder, teal corner brackets","scancapture", <ScreenScanCapture go={noop}/>],
+        ["19","Scan result — review","OCR fields in editable glass card","scanresult", <ScreenScanResult go={noop}/>],
+      ]],
+      ["Profile & settings", [
+        ["20","Profile main","Avatar, settings, app-icon picker","profile", <ScreenProfile go={noop}/>],
+        ["21","Notification preferences","Per-med toggles, quiet hours","notif", <ScreenNotif go={noop}/>],
+        ["22","Account & security","Credentials + destructive zone","account", <ScreenAccount go={noop}/>],
+      ]],
+      ["Utility states", [
+        ["23","Onboarding complete","\u201cYou're all set.\u201d, confetti accents","onbdone", <ScreenOnbDone go={noop}/>],
+        ["24","Push notification preview","Lock-screen reminder mockup","push", <ScreenPush go={noop}/>],
+      ]],
+    ];
+    function Tile({ s }) {
+      const [num, title, desc, route, el] = s;
+      return (
+        <div className="tile">
+          <div className="frame" onClick={() => window.open("app.html#" + route, "_blank")}><div className="mini">{el}{GAL_MAIN.has(route) && <TabBar go={noop} active={GAL_ACT[route] || ""}/>}</div></div>
+          <div className="cap"><span className="num">{num}</span><span className="ctitle">{title}</span></div>
+          <div className="cdesc">{desc}</div>
+        </div>
+      );
+    }
+    function Gallery() {
+      return GROUPS.map(([g, items]) => (
+        <div key={g}>
+          <div className="grouplabel">{g}</div>
+          <div className="grid">{items.map(s => <Tile key={s[0]} s={s}/>)}</div>
+        </div>
+      ));
+    }
+    function Root() {
+      const [t, setTweak] = useSCTweaks();
+      return <><Gallery/><SCTweakPanel t={t} setTweak={setTweak}/></>;
+    }
+    ReactDOM.createRoot(document.getElementById("wrap")).render(<Root/>);
+  </script>
+</body>
+</html>
