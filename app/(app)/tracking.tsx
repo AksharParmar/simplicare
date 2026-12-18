@@ -18,7 +18,7 @@ import { color, font } from "../../src/theme/tokens";
 import { type Focus, setFocus } from "../../src/utils/profile-prefs";
 import { nextOccurrenceISO } from "../../src/utils/time";
 
-// Mockup only: a mixed set of items to see the split without typing them in.
+// Dev builds only: a mixed set of items to try every schedule without typing them in.
 // Tagged by note so they can be cleared again; reminders are off for them.
 const SAMPLE_NOTE = "Sample item";
 const SAMPLES: Omit<CreateMedInput, "timeOfDayISO" | "timeHHmm" | "note" | "notify">[] = [
@@ -136,8 +136,10 @@ export default function TrackingScreen() {
             </Text>
           </View>
 
-          {/* Mockup branch only. */}
-          <Text style={styles.section}>Mockup</Text>
+          {/* Dev builds only: quick test data for the personalization features. */}
+          {__DEV__ ? (
+          <>
+          <Text style={styles.section}>Developer</Text>
           <View style={[styles.card, { marginTop: 0, gap: 12 }]}>
             <Text style={styles.noteText}>
               Load a mix to try everything: daily medications, a 7-day course, a Monday-only dose, an
@@ -153,6 +155,8 @@ export default function TrackingScreen() {
               </Button>
             )}
           </View>
+          </>
+          ) : null}
         </ScrollView>
       </SafeAreaView>
     </LightBackground>
