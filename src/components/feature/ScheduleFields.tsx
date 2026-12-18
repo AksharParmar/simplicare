@@ -1,0 +1,165 @@
+// Schedule controls shared by the add and edit forms: scheduled vs as-needed,
+// an optional course length, and the suggestions that go with them.
+import dayjs from "dayjs";
+import { Pressable, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
+import { endDateForDays } from "../../../lib/api/medications";
+import { color, font, radius } from "../../theme/tokens";
+import { haptic } from "../../utils/haptics";
+import { Icon, type IconName } from "../primitives/Icon";
+import { Segmented } from "../primitives/Segmented";
+
+const fade = FadeIn.duration(200);
+const fadeOut = FadeOut.duration(120);
+
+export function AsNeededPicker({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <View style={{ gap: 7 }}>
+      <Text style={labelStyle}>When</Text>
+      <Segmented<"scheduled" | "prn">
+        options={[
+          { value: "scheduled", label: "On a schedule", icon: "Clock" },
+          { value: "prn", label: "As needed", icon: "Plus" },
+        ]}
+        value={value ? "prn" : "scheduled"}
+        onChange={(v) => onChange(v === "prn")}
+        fontSize={14}
+      />
+      {value ? (
+        <Animated.Text entering={fade} exiting={fadeOut} style={hintStyle}>
+          No reminders and nothing counts as missed. Log it from Home when you take it.
+        </Animated.Text>
+      ) : null}
+    </View>
+  );
+}
+
+const COURSE_DAYS = [5, 7, 10, 14];
+
+// Optional end date. Collapsed behind a link until asked for, so ongoing
+// items (the common case) don't see it.
+export function CourseField({
+  endDate,
+  onChange,
+  open,
+  onOpen,
+}: {
+  endDate?: string;
+  onChange: (endDate: string | undefined) => void;
+  open: boolean;
+  onOpen: () => void;
+}) {
+  if (!open && !endDate) {
+    return (
+      <Pressable onPress={onOpen} hitSlop={6} accessibilityRole="button" style={linkRow}>
+        <Icon name="Calendar" size={15} color={color.teal} strokeWidth={1.8} />
+        <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Add an end date</Text>
+      </Pressable>
+    );
+  }
+  const preset = COURSE_DAYS.find((n) => endDate === endDateForDays(n));
+  const custom = endDate && !preset;
+  return (
+    <Animated.View entering={fade} style={{ gap: 7 }}>
+      <Text style={labelStyle}>Ends</Text>
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+        <Chip label="Ongoing" on={!endDate} onPress={() => onChange(undefined)} />
+        {COURSE_DAYS.map((n) => (
+          <Chip key={n} label={`${n} days`} on={preset === n} onPress={() => onChange(endDateForDays(n))} />
+        ))}
+        {custom ? <Chip label={`Until ${dayjs(endDate).format("MMM D")}`} on onPress={() => {}} /> : null}
+      </View>
+      {endDate ? (
+        <Text style={hintStyle}>
+          Last day {dayjs(endDate).format("ddd, MMM D")}. Reminders stop after that. Follow your prescriber&apos;s
+          instructions on how long to take it.
+        </Text>
+      ) : null}
+    </Animated.View>
+  );
+}
+
+function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        if (on) return;
+        haptic.selection();
+        onPress();
+      }}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={{
+        paddingHorizontal: 13,
+        height: 38,
+        justifyContent: "center",
+        borderRadius: radius.sm,
+        borderWidth: 1,
+        borderColor: on ? color.teal : color.inputBorder,
+        backgroundColor: on ? color.teal : color.surface,
+      }}
+    >
+      <Text style={{ fontFamily: font.medium, fontSize: 13, color: on ? "#fff" : color.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// A suggestion the user can act on or dismiss. Never applied on its own.
+export function Suggestion({
+  icon,
+  text,
+  action,
+  onAction,
+  onDismiss,
+}: {
+  icon: IconName;
+  text: string;
+  action: string;
+  onAction: () => void;
+  onDismiss: () => void;
+}) {
+  return (
+    <Animated.View
+      entering={fade}
+      exiting={fadeOut}
+      style={{
+        flexDirection: "row",
+        gap: 10,
+        padding: 12,
+        borderRadius: 16,
+        backgroundColor: color.pale,
+        alignItems: "flex-start",
+      }}
+    >
+      <Icon name={icon} size={16} color={color.teal2} strokeWidth={1.9} />
+      <View style={{ flex: 1, gap: 8 }}>
+        <Text style={{ fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.forest }}>{text}</Text>
+        <View style={{ flexDirection: "row", gap: 16 }}>
+          <Pressable onPress={onAction} hitSlop={6} accessibilityRole="button">
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.teal2 }}>{action}</Text>
+          </Pressable>
+          <Pressable onPress={onDismiss} hitSlop={6} accessibilityRole="button">
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.gray }}>Not now</Text>
+          </Pressable>
+        </View>
+      </View>
+    </Animated.View>
+  );
+}
+
+// Names usually taken as a short course. Only used to offer an end date.
+const COURSE_HINTS = [
+  "amoxicillin", "augmentin", "azithromycin", "z-pak", "zpak", "cephalexin", "keflex", "ciprofloxacin",
+  "cipro", "doxycycline", "levofloxacin", "metronidazole", "flagyl", "nitrofurantoin", "macrobid",
+  "clindamycin", "penicillin", "bactrim", "sulfamethoxazole", "prednisone", "prednisolone",
+  "methylprednisolone", "medrol", "oseltamivir", "tamiflu", "paxlovid", "fluconazole", "valacyclovir",
+];
+
+export function looksLikeCourse(name: string): boolean {
+  const n = name.trim().toLowerCase();
+  return n.length >= 4 && COURSE_HINTS.some((h) => n.startsWith(h) || n.includes(` ${h}`));
+}
+
+const labelStyle = { fontFamily: font.regular, fontSize: 13, color: color.gray } as const;
+const hintStyle = { fontFamily: font.regular, fontSize: 12, lineHeight: 17, color: color.gray, paddingHorizontal: 2 } as const;
+const linkRow = { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 4 } as const;

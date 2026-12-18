@@ -1,18 +1,27 @@
 import { adherenceApi, medsApi, type MedicationDoc } from "../appwrite";
 import { storage } from "../../src/utils/storage";
-import type { CreateMedInput, ItemKind, RawAdherence, RawMed, Store } from "./types";
+import type { CreateMedInput, RawAdherence, RawMed, Store } from "./types";
 
-// Mockup only: the Appwrite collection has no `kind` attribute yet (and rejects
-// unknown fields), so kinds for cloud items are kept in an encrypted map on
-// this device. The real build adds the attribute and drops this.
-const KINDS_KEY = "mockup.cloud-kinds";
-const readKinds = () => storage.get<Record<string, ItemKind>>(KINDS_KEY, {});
-async function writeKind(id: string, kind: ItemKind | undefined) {
-  if (!kind) return;
-  await storage.set(KINDS_KEY, { ...(await readKinds()), [id]: kind });
+// Mockup only: the Appwrite collection has no attributes for the new item
+// fields yet (and rejects unknown ones), so for cloud items they're kept in an
+// encrypted map on this device. The real build adds the attributes and drops this.
+type Extras = Pick<RawMed, "kind" | "asNeeded" | "endDate">;
+const EXTRAS_KEY = "mockup.cloud-extras";
+const readExtras = () => storage.get<Record<string, Extras>>(EXTRAS_KEY, {});
+function splitExtras<T extends Partial<CreateMedInput>>({ kind, asNeeded, endDate, ...rest }: T) {
+  const extras: Extras = {};
+  if (kind !== undefined) extras.kind = kind;
+  if (asNeeded !== undefined) extras.asNeeded = asNeeded;
+  // "" clears an end date.
+  if (endDate !== undefined) extras.endDate = endDate || undefined;
+  return { extras, rest };
 }
-const withKind = (m: RawMed, kinds: Record<string, ItemKind>): RawMed =>
-  kinds[m.id] ? { ...m, kind: kinds[m.id] } : m;
+async function writeExtras(id: string, extras: Extras) {
+  if (!Object.keys(extras).length) return;
+  const all = await readExtras();
+  await storage.set(EXTRAS_KEY, { ...all, [id]: { ...all[id], ...extras } });
+}
+const withExtras = (m: RawMed, all: Record<string, Extras>): RawMed => (all[m.id] ? { ...m, ...all[m.id] } : m);
 
 function fromDoc(d: MedicationDoc): RawMed {
   return {
@@ -35,22 +44,24 @@ export function createCloudStore(userId: string): Store {
     kind: "cloud",
     meds: {
       async list() {
-        const [docs, kinds] = await Promise.all([medsApi.listMine(userId), readKinds()]);
-        return docs.map((d) => withKind(fromDoc(d), kinds));
+        const [docs, extras] = await Promise.all([medsApi.listMine(userId), readExtras()]);
+        return docs.map((d) => withExtras(fromDoc(d), extras));
       },
       async get(id) {
-        const [doc, kinds] = await Promise.all([medsApi.get(id), readKinds()]);
-        return withKind(fromDoc(doc), kinds);
+        const [doc, extras] = await Promise.all([medsApi.get(id), readExtras()]);
+        return withExtras(fromDoc(doc), extras);
       },
-      async create({ kind, ...input }: CreateMedInput) {
-        const doc = await medsApi.create({ userId, ...input });
-        await writeKind(doc.$id, kind);
-        return { ...fromDoc(doc), kind };
+      async create(input: CreateMedInput) {
+        const { extras, rest } = splitExtras(input);
+        const doc = await medsApi.create({ userId, ...rest });
+        await writeExtras(doc.$id, extras);
+        return { ...fromDoc(doc), ...extras };
       },
-      async update(id, { kind, ...patch }) {
-        const doc = await medsApi.update(id, patch);
-        await writeKind(id, kind);
-        return withKind(fromDoc(doc), await readKinds());
+      async update(id, patch) {
+        const { extras, rest } = splitExtras(patch);
+        const doc = await medsApi.update(id, rest);
+        await writeExtras(id, extras);
+        return withExtras(fromDoc(doc), await readExtras());
       },
       async remove(id) {
         await medsApi.remove(id);

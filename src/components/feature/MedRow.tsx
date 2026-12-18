@@ -14,11 +14,13 @@ type Props = {
   first?: boolean;
   // Set when the list mixes medications and supplements.
   kind?: ItemKind;
+  // Short status after the time, e.g. "Day 3 of 7".
+  extra?: string;
   onToggle: () => void;
   onOpen?: () => void;
 };
 
-export function MedRow({ name, timeLabel, dose, taken, first, kind, onToggle, onOpen }: Props) {
+export function MedRow({ name, timeLabel, dose, taken, first, kind, extra, onToggle, onOpen }: Props) {
   return (
     <View
       style={{
@@ -68,6 +70,7 @@ export function MedRow({ name, timeLabel, dose, taken, first, kind, onToggle, on
           <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }} numberOfLines={1}>
             {timeLabel}
             {dose ? ` · ${dose}` : ""}
+            {extra ? ` · ${extra}` : ""}
             {taken ? " · Taken" : ""}
           </Text>
           {kind ? <KindBadge kind={kind} /> : null}

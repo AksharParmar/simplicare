@@ -20,6 +20,8 @@ export type Medication = {
   note?: string;
   notify: boolean;
   kind: ItemKind;
+  asNeeded: boolean;
+  endDate?: string;
   createdAt: string;
 };
 
@@ -43,6 +45,8 @@ export function toMedication(raw: RawMed, taken: boolean): Medication {
     note: raw.note,
     notify: raw.notify ?? true,
     kind: raw.kind ?? "medication",
+    asNeeded: raw.asNeeded ?? raw.frequency === "prn",
+    endDate: raw.endDate || undefined,
     createdAt: raw.createdAt,
   };
 }
@@ -91,6 +95,10 @@ export function prettyFrequency(freq: string): string {
       return "Twice daily";
     case "thrice":
       return "3× daily";
+    case "prn":
+      return "As needed";
+    case "every:7":
+      return "Weekly";
     default: {
       const n = intervalDaysOf(freq);
       if (n) return `Every ${n} days`;
@@ -121,9 +129,12 @@ export function earliestCreatedDay(meds: Medication[]): Dayjs | null {
 // day it was created; after that daily meds are always active and interval
 // meds fall every N days, anchored (day 0) on the creation date.
 export function isActiveOn(med: Medication, date: Dayjs): boolean {
+  // As-needed items are logged, never scheduled.
+  if (med.asNeeded) return false;
   const created = createdDayOf(med);
   const day = date.startOf("day");
   if (created && day.isBefore(created)) return false;
+  if (med.endDate && day.isAfter(dayjs(med.endDate), "day")) return false;
   if (!med.intervalDays) return true;
   const anchor = created ?? dayjs().startOf("day");
   const diff = day.diff(anchor, "day");
@@ -191,4 +202,24 @@ export function outcomeOf(t: DayTally): DayOutcome {
 
 export function sortByTime(meds: Medication[]): Medication[] {
   return [...meds].sort((a, b) => a.timeHHmm.localeCompare(b.timeHHmm));
+}
+
+// ── Courses (an item with an end date) ──
+
+export type CourseProgress = { day: number; total: number; daysLeft: number; done: boolean };
+
+// "Day 3 of 7" for a course, counted from the day it was added. Null for
+// open-ended items.
+export function courseProgress(med: Medication, on: Dayjs = dayjs()): CourseProgress | null {
+  if (!med.endDate) return null;
+  const start = createdDayOf(med) ?? on.startOf("day");
+  const end = dayjs(med.endDate).startOf("day");
+  const total = end.diff(start, "day") + 1;
+  const day = on.startOf("day").diff(start, "day") + 1;
+  return { day: Math.min(Math.max(day, 1), total), total, daysLeft: Math.max(end.diff(on.startOf("day"), "day"), 0), done: on.startOf("day").isAfter(end) };
+}
+
+// End date for a course of `days` days starting today (inclusive).
+export function endDateForDays(days: number, from: Dayjs = dayjs()): string {
+  return from.startOf("day").add(days - 1, "day").format("YYYY-MM-DD");
 }

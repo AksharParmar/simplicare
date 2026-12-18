@@ -23,6 +23,12 @@ import { DoseTimes } from "../src/components/feature/DoseTimes";
 import { type Freq, FrequencyPicker } from "../src/components/feature/FrequencyPicker";
 import { IntervalDaysField } from "../src/components/feature/IntervalDaysField";
 import { KindPicker } from "../src/components/feature/KindPicker";
+import {
+  AsNeededPicker,
+  CourseField,
+  looksLikeCourse,
+  Suggestion,
+} from "../src/components/feature/ScheduleFields";
 import { AnimatedModal, type CloseModal, SheetGrabber } from "../src/components/layout/AnimatedModal";
 import { Button } from "../src/components/primitives/Button";
 import { Field } from "../src/components/primitives/Field";
@@ -30,6 +36,7 @@ import { Icon } from "../src/components/primitives/Icon";
 import { useFocusPref } from "../src/hooks/useFocusPref";
 import { color, font, shadow } from "../src/theme/tokens";
 import { defaultKindFor, type ItemKind } from "../src/utils/item-kind";
+import { setFocus } from "../src/utils/profile-prefs";
 import { haptic } from "../src/utils/haptics";
 import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../src/utils/time";
 
@@ -56,6 +63,15 @@ export default function QuickAdd() {
   const [intervalDays, setIntervalDays] = useState(2);
   const [times, setTimes] = useState<string[]>(["08:00"]);
   const [note, setNote] = useState("");
+  const [asNeeded, setAsNeeded] = useState(false);
+  const [endDate, setEndDate] = useState<string | undefined>();
+  const [courseOpen, setCourseOpen] = useState(false);
+  // Suggestions are offered once per sheet and only ever applied on a tap.
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  const dismiss = (id: string) => setDismissed((prev) => new Set(prev).add(id));
+  const suggestCourse =
+    !supplement && !asNeeded && !endDate && !courseOpen && !dismissed.has("course") && looksLikeCourse(name);
+  const suggestBoth = focus === "supplements" && !supplement && !dismissed.has("both");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -89,10 +105,12 @@ export default function QuickAdd() {
       (name.trim() ? doseRef : nameRef).current?.focus();
       return fail(supplement ? "Give the supplement a name." : "Name and dosage are required.");
     }
-    if (freq === "custom" && !customFreq.trim()) return fail("Describe the custom frequency.");
-    if (times.some((t) => nextOccurrenceISO(t) === null))
-      return fail("Please set a valid time for each dose.");
-    if (hasDuplicateTimes(times)) return fail("Two doses are set to the same time.");
+    if (!asNeeded) {
+      if (freq === "custom" && !customFreq.trim()) return fail("Describe the custom frequency.");
+      if (times.some((t) => nextOccurrenceISO(t) === null))
+        return fail("Please set a valid time for each dose.");
+      if (hasDuplicateTimes(times)) return fail("Two doses are set to the same time.");
+    }
     const iso = nextOccurrenceISO(times[0])!;
 
     setSaving(true);
@@ -100,13 +118,20 @@ export default function QuickAdd() {
       const created = await store.meds.create({
         name: name.trim(),
         dosage: dose.trim(),
-        frequency:
-          freq === "custom" ? customFreq.trim() : freq === "everyX" ? `every:${intervalDays}` : freq,
+        frequency: asNeeded
+          ? "prn"
+          : freq === "custom"
+            ? customFreq.trim()
+            : freq === "everyX"
+              ? `every:${intervalDays}`
+              : freq,
         timeHHmm: times[0],
         times,
         timeOfDayISO: iso,
         note: note.trim() || undefined,
         kind,
+        asNeeded,
+        endDate: asNeeded ? undefined : endDate,
       });
       await scheduleMedReminder(created);
       haptic.success();
@@ -197,6 +222,41 @@ export default function QuickAdd() {
                   returnKeyType="done"
                 />
 
+                {suggestBoth ? (
+                  <Suggestion
+                    icon="SlidersHorizontal"
+                    text="You're set up for supplements. Switch to Both so medications get their own labels and come first on Home?"
+                    action="Switch to Both"
+                    onAction={() => {
+                      setFocus("both");
+                      dismiss("both");
+                    }}
+                    onDismiss={() => dismiss("both")}
+                  />
+                ) : null}
+
+                {suggestCourse ? (
+                  <Suggestion
+                    icon="Calendar"
+                    text={`${name.trim()} is often taken for a set number of days. Add an end date so reminders stop when the course does?`}
+                    action="Add an end date"
+                    onAction={() => setCourseOpen(true)}
+                    onDismiss={() => dismiss("course")}
+                  />
+                ) : null}
+
+                <Animated.View layout={layout}>
+                  <AsNeededPicker
+                    value={asNeeded}
+                    onChange={(v) => {
+                      setAsNeeded(v);
+                      setError(null);
+                    }}
+                  />
+                </Animated.View>
+
+                {asNeeded ? null : (
+                <Animated.View layout={layout} entering={fieldIn} exiting={fieldOut} style={{ gap: 14 }}>
                 <View>
                   <Text style={styles.label}>Frequency</Text>
                   <FrequencyPicker value={freq} onChange={onChangeFreq} />
@@ -223,6 +283,17 @@ export default function QuickAdd() {
                   <Text style={styles.label}>{times.length > 1 ? "Times" : "Time"}</Text>
                   <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
                 </Animated.View>
+
+                <Animated.View layout={layout}>
+                  <CourseField
+                    endDate={endDate}
+                    onChange={setEndDate}
+                    open={courseOpen}
+                    onOpen={() => setCourseOpen(true)}
+                  />
+                </Animated.View>
+                </Animated.View>
+                )}
 
                 <Animated.View layout={layout}>
                   <Field

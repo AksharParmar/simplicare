@@ -111,9 +111,10 @@ function upcomingIntervalDoses(
 }
 
 export async function scheduleMedReminder(
-  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt" | "kind">
+  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt" | "kind" | "asNeeded" | "endDate">
 ): Promise<string[] | null> {
-  if (med.notify === false) {
+  // As-needed items never remind: the app shouldn't suggest when to take them.
+  if (med.notify === false || med.asNeeded || med.frequency === "prn") {
     await cancelMedReminder(med.id);
     return null;
   }
@@ -146,8 +147,12 @@ export async function scheduleMedReminder(
     sound: "default",
   };
   const intervalDays = intervalDaysOf(med.frequency);
-  const triggers: Notifications.SchedulableNotificationTriggerInput[] = intervalDays
-    ? upcomingIntervalDoses(intervalDays, med.createdAt, parsed).map((date) => ({
+  // Courses use one-shot reminders so they stop on the last day by themselves.
+  const end = med.endDate ? dayjs(med.endDate).endOf("day") : null;
+  const triggers: Notifications.SchedulableNotificationTriggerInput[] = intervalDays || end
+    ? upcomingIntervalDoses(intervalDays ?? 1, med.createdAt, parsed)
+        .filter((date) => !end || !dayjs(date).isAfter(end))
+        .map((date) => ({
         type: Notifications.SchedulableTriggerInputTypes.DATE,
         date,
       }))

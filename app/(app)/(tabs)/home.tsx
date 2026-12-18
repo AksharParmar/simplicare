@@ -21,6 +21,7 @@ import {
   earliestCreatedDay,
   expandDosesForDate,
   indexTaken,
+  courseProgress,
   type Medication,
   outcomeOf,
   sortByTime,
@@ -43,7 +44,7 @@ import { pressScale } from "../../../src/theme/motion";
 import { color, font } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
 import { focusCopy } from "../../../src/utils/item-kind";
-import { type BucketKey, bucketIcon, greetingFor, todayLabel } from "../../../src/utils/time";
+import { type BucketKey, bucketIcon, formatHHmmTo12h, greetingFor, todayLabel } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 
@@ -97,6 +98,8 @@ export default function HomeScreen() {
   // data arrives); `refreshing` is only for a user's pull, so background
   // focus refreshes don't spin the pull-to-refresh indicator every time.
   const [loaded, setLoaded] = useState(false);
+  // As-needed items aren't scheduled, so they sit apart with today's log.
+  const [prn, setPrn] = useState<{ med: Medication; logged: string[] }[]>([]);
   const [refreshing, setRefreshing] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
   // Re-tapping the Home tab scrolls back to the top.
@@ -143,6 +146,17 @@ export default function HomeScreen() {
         taken: takenSet.has(d.key),
       }));
       setDoses(allDoses);
+      setPrn(
+        meds
+          .filter((m) => m.asNeeded)
+          .map((m) => ({
+            med: m,
+            logged: window
+              .filter((a) => a.taken && a.medId === m.id && a.date === todayYMD && a.time)
+              .map((a) => a.time as string)
+              .sort(),
+          }))
+      );
       setHistory(buildHistory(meds, indexTaken(window), from));
     } finally {
       setLoaded(true);
@@ -212,6 +226,22 @@ export default function HomeScreen() {
       for (const d of group) {
         await store.adherence.setTaken({ medId: d.med.id, date: todayYMD, time: d.timeHHmm, taken: true });
       }
+    } catch {
+      load();
+    }
+  };
+
+  // Logging an as-needed dose records the time it was taken. Nothing more:
+  // the app never says when another dose is OK.
+  const onLog = async (med: Medication) => {
+    if (!user) return;
+    const time = dayjs().format("HH:mm");
+    haptic.success();
+    setPrn((prev) =>
+      prev.map((p) => (p.med.id === med.id ? { ...p, logged: [...new Set([...p.logged, time])].sort() } : p))
+    );
+    try {
+      await store.adherence.setTaken({ medId: med.id, date: todayYMD, time, taken: true });
     } catch {
       load();
     }
@@ -340,7 +370,7 @@ export default function HomeScreen() {
             </>
           )}
 
-          {!loaded ? null : doses.length === 0 ? (
+          {!loaded ? null : doses.length === 0 && prn.length === 0 ? (
             <Animated.View entering={rise(1)}>
               <EmptyState
                 title={copy.emptyTitle}
@@ -389,6 +419,10 @@ export default function HomeScreen() {
                         taken={d.taken}
                         first={i === 0}
                         kind={mixed ? d.med.kind : undefined}
+                        extra={(() => {
+                          const c = courseProgress(d.med);
+                          return c ? `Day ${c.day} of ${c.total}` : undefined;
+                        })()}
                         onToggle={() => onToggle(d)}
                         onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
                       />
@@ -398,6 +432,46 @@ export default function HomeScreen() {
               );
             })
           )}
+          {loaded && prn.length > 0 ? (
+            <Animated.View entering={rise(6)}>
+              <SectionLabel
+                leftIcon={<Icon name="Plus" size={13} color={color.gray} strokeWidth={1.8} />}
+                style={{ paddingTop: 20 }}
+              >
+                As needed
+              </SectionLabel>
+              <View style={[styles.card, { paddingHorizontal: 16 }]}>
+                {prn.map(({ med, logged }, i) => (
+                  <View key={med.id} style={[styles.prnRow, i > 0 && styles.prnDivider]}>
+                    <Pressable
+                      onPress={() => router.push(`/(app)/medication/${med.id}` as never)}
+                      accessibilityRole="button"
+                      style={{ flex: 1, gap: 2 }}
+                    >
+                      <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={1}>
+                        {med.name}
+                      </Text>
+                      <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>
+                        {logged.length
+                          ? `Logged ${logged.map(formatHHmmTo12h).join(", ")}`
+                          : `${med.dose ? `${med.dose} · ` : ""}Not taken today`}
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      onPress={() => onLog(med)}
+                      hitSlop={6}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Log a dose of ${med.name} now`}
+                      style={styles.logBtn}
+                    >
+                      <Text style={styles.logText}>Log now</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            </Animated.View>
+          ) : null}
+
         </ScrollView>
       </SafeAreaView>
     </LightBackground>
@@ -488,6 +562,16 @@ const styles = StyleSheet.create({
     borderRadius: 999,
     backgroundColor: color.honeyPale,
   },
+  prnRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13 },
+  prnDivider: { borderTopWidth: 1, borderTopColor: "rgba(0,0,0,0.06)" },
+  logBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: color.teal,
+  },
+  logText: { fontFamily: font.medium, fontSize: 13, color: color.teal },
   markAllText: { fontFamily: font.medium, fontSize: 12, color: color.honey },
   card: {
     backgroundColor: color.surface,

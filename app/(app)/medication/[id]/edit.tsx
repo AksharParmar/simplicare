@@ -19,6 +19,7 @@ import { DoseTimes } from "../../../../src/components/feature/DoseTimes";
 import { type Freq, FrequencyPicker, freqValue } from "../../../../src/components/feature/FrequencyPicker";
 import { IntervalDaysField } from "../../../../src/components/feature/IntervalDaysField";
 import { KindPicker } from "../../../../src/components/feature/KindPicker";
+import { AsNeededPicker, CourseField } from "../../../../src/components/feature/ScheduleFields";
 import type { ItemKind } from "../../../../src/utils/item-kind";
 import { LightBackground } from "../../../../src/components/layout/LightBackground";
 import { NavHeader } from "../../../../src/components/layout/NavHeader";
@@ -56,6 +57,10 @@ export default function MedicationEdit() {
   const [times, setTimes] = useState<string[]>(["08:00"]);
   const [note, setNote] = useState("");
   const [kind, setKind] = useState<ItemKind>("medication");
+  const [asNeeded, setAsNeeded] = useState(false);
+  // "" means cleared, so the update removes a previous end date.
+  const [endDate, setEndDate] = useState<string | undefined>();
+  const [courseOpen, setCourseOpen] = useState(false);
   const supplement = kind === "supplement";
   const [error, setError] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
@@ -85,9 +90,11 @@ export default function MedicationEdit() {
       const m = toMedication(doc, false);
       setName(m.name);
       setDose(m.dose);
-      const f = freqValue(doc.frequency);
+      const f = m.asNeeded ? "once" : freqValue(doc.frequency);
       setFreq(f);
       if (f === "custom") setCustomFreq(doc.frequency);
+      setAsNeeded(m.asNeeded);
+      setEndDate(m.endDate);
       if (f === "everyX") setIntervalDays(intervalDaysOf(doc.frequency) ?? 2);
       setTimes(m.times);
       setNote(m.note ?? "");
@@ -116,10 +123,12 @@ export default function MedicationEdit() {
       (name.trim() ? doseRef : nameRef).current?.focus();
       return fail(supplement ? "Give the supplement a name." : "Name and dosage are required.");
     }
-    if (freq === "custom" && !customFreq.trim()) return fail("Describe the frequency.");
-    if (times.some((t) => nextOccurrenceISO(t) === null))
-      return fail("Please set a valid time for each dose.");
-    if (hasDuplicateTimes(times)) return fail("Two doses are set to the same time.");
+    if (!asNeeded) {
+      if (freq === "custom" && !customFreq.trim()) return fail("Describe the frequency.");
+      if (times.some((t) => nextOccurrenceISO(t) === null))
+        return fail("Please set a valid time for each dose.");
+      if (hasDuplicateTimes(times)) return fail("Two doses are set to the same time.");
+    }
     const iso = nextOccurrenceISO(times[0])!;
 
     setSaving(true);
@@ -127,13 +136,20 @@ export default function MedicationEdit() {
       const updated = await store.meds.update(med.id, {
         name: name.trim(),
         dosage: dose.trim(),
-        frequency:
-          freq === "custom" ? customFreq.trim() : freq === "everyX" ? `every:${intervalDays}` : freq,
+        frequency: asNeeded
+          ? "prn"
+          : freq === "custom"
+            ? customFreq.trim()
+            : freq === "everyX"
+              ? `every:${intervalDays}`
+              : freq,
         timeHHmm: times[0],
         times,
         timeOfDayISO: iso,
         note: note.trim() || undefined,
         kind,
+        asNeeded,
+        endDate: asNeeded ? "" : endDate ?? "",
       });
       await scheduleMedReminder(updated);
       haptic.success();
@@ -214,6 +230,9 @@ export default function MedicationEdit() {
                 inputRef={doseRef}
                 returnKeyType="done"
               />
+              <AsNeededPicker value={asNeeded} onChange={edited(setAsNeeded)} />
+              {asNeeded ? null : (
+              <Animated.View entering={fieldIn} exiting={fieldOut} layout={layout} style={{ gap: 16 }}>
               <View>
                 <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
                   Frequency
@@ -243,6 +262,17 @@ export default function MedicationEdit() {
                 </Text>
                 <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
               </Animated.View>
+
+              <Animated.View layout={layout}>
+                <CourseField
+                  endDate={endDate}
+                  onChange={edited(setEndDate)}
+                  open={courseOpen}
+                  onOpen={() => setCourseOpen(true)}
+                />
+              </Animated.View>
+              </Animated.View>
+              )}
 
               <Animated.View layout={layout}>
                 <Field

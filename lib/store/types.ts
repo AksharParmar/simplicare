@@ -14,6 +14,10 @@ export type CreateMedInput = {
   note?: string;
   notify?: boolean;
   kind?: ItemKind;
+  // Taken only when needed: no scheduled doses, reminders or "missed" days.
+  asNeeded?: boolean;
+  // Last day of a course (YYYY-MM-DD, inclusive). Nothing is scheduled after it.
+  endDate?: string;
 };
 
 export type RawMed = {
@@ -28,6 +32,8 @@ export type RawMed = {
   note?: string;
   notify?: boolean;
   kind?: ItemKind;
+  asNeeded?: boolean;
+  endDate?: string;
   createdAt: string;
 };
 

@@ -23,7 +23,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type Medication, sortByTime, toMedication } from "../../../lib/api/medications";
+import { courseProgress, type Medication, sortByTime, toMedication } from "../../../lib/api/medications";
 import { useAuth } from "../../../lib/auth-context";
 import { useStore } from "../../../lib/store";
 import { MedCalendar } from "../../../src/components/feature/MedCalendar";
@@ -132,13 +132,23 @@ function SwipeRow({
           </Text>
           <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>
             {med.dose ? `${med.dose} · ${med.freq}` : med.freq}
+            {courseLabel(med)}
           </Text>
         </View>
-        <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.forest }}>{med.time}</Text>
+        <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.forest }}>
+          {med.asNeeded ? "" : med.time}
+        </Text>
         <Icon name="ChevronRight" size={18} color="#C9C8C2" />
       </Pressable>
     </ReanimatedSwipeable>
   );
+}
+
+function courseLabel(med: Medication): string {
+  const c = courseProgress(med);
+  if (!c) return "";
+  if (c.done) return " · Course finished";
+  return c.daysLeft === 0 ? " · Last day" : ` · ${c.daysLeft} day${c.daysLeft === 1 ? "" : "s"} left`;
 }
 
 export default function MedicationsScreen() {
@@ -301,14 +311,19 @@ export default function MedicationsScreen() {
                     })}
                   </View>
                 ) : null}
-                {GROUPS.map((g) => {
-                  const items = shown.filter((m) => m.group === g);
+                {[...GROUPS, "As needed" as const].map((g) => {
+                  const items = shown.filter((m) => (g === "As needed" ? m.asNeeded : !m.asNeeded && m.group === g));
                   if (!items.length) return null;
                   return (
                     <View key={g}>
                       <SectionLabel
                         leftIcon={
-                          <Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />
+                          <Icon
+                            name={g === "As needed" ? "Plus" : bucketIcon(g)}
+                            size={13}
+                            color={color.gray}
+                            strokeWidth={1.8}
+                          />
                         }
                         style={{ paddingTop: 14 }}
                       >
