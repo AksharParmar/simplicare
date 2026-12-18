@@ -210,7 +210,7 @@ export default function ProfileScreen() {
 
             {/* Avatar + name + email */}
             <View style={{ alignItems: "center", marginTop: 12, gap: 12 }}>
-              <AvatarPicker uri={photoUri} onChange={onChangePhoto} size={96} />
+              <AvatarPicker uri={photoUri} onChange={onChangePhoto} size={96} saving={savingPhoto} />
               {editingName ? (
                 <View style={{ width: "100%", maxWidth: 320, gap: 10 }}>
                   <Field

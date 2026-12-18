@@ -136,6 +136,9 @@ functions/                 — Appwrite Functions (server-side, Node) —
 - Project region: **NYC** (`https://nyc.cloud.appwrite.io/v1`).
 - Database tables: `medications`, `adherence`, and `rate_limits` (per-user
   request/token counters for the AI functions). All document/row-level scoped.
+- Storage bucket `photos` (profile photos): file security on, bucket-level
+  `create("users")`, files owner-only. The `chat` function's
+  `PHOTOS_BUCKET_ID` variable lets account deletion remove the photo.
 - Functions: `chat` (assistant + delete-account) and `scan-label` (vision).
   Both need the `users.read` scope (email-verification check) and the
   `RL_DB_ID` variable (rate limiter — without it they return 503). Optional
