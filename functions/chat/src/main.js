@@ -5,7 +5,9 @@
 //
 // Request body (JSON): {
 //   messages: [{ role: "user"|"assistant", content: string }],   // recent turns
-//   meds?: [{ name, dosage, frequency, times: string[] }]         // user context
+//   meds?: [{ name, dosage, frequency, times: string[],            // user context
+//             kind?: "medication"|"supplement", asNeeded?: boolean,
+//             endDate?: "YYYY-MM-DD" }]
 // }
 // Response body (JSON): { reply: string }  (reply is "" on failure)
 //
@@ -77,24 +79,43 @@ function readBody(req) {
   }
 }
 
-// Coerce a client-supplied field to a short, single-line string.
+// Coerce a client-supplied field to a short, single-line string. Strips every
+// control / line-separator character (not just \r\n, so U+2028 etc. can't
+// start a fake line) and angle brackets (so nothing can close the
+// <user_medications> tag), plus the square brackets the [kind] tag uses.
 function clip(v, fallback) {
   if (typeof v !== "string" && typeof v !== "number") return fallback;
-  const s = String(v).replace(/[\r\n<>]+/g, " ").trim().slice(0, MAX_FIELD);
+  const s = String(v)
+    .replace(/[\p{Cc}\p{Cf}\u2028\u2029<>\[\]]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, MAX_FIELD);
   return s || fallback;
+}
+
+// A real calendar date in YYYY-MM-DD form, or "" (so "9999-99-99" is dropped).
+function validDate(v) {
+  if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return "";
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v ? v : "";
 }
 
 function medsContext(meds) {
   if (!Array.isArray(meds) || !meds.length) {
     return "<user_medications>\nThe user currently has no medications saved in the app.\n</user_medications>";
   }
-  const lines = meds.slice(0, MAX_MEDS).map((m) => {
+  const items = meds.slice(0, MAX_MEDS).filter((m) => m && typeof m === "object");
+  if (!items.length) {
+    return "<user_medications>\nThe user currently has no medications saved in the app.\n</user_medications>";
+  }
+  const lines = items.map((m) => {
     const times = Array.isArray(m?.times)
       ? m.times.slice(0, MAX_TIMES).map((t) => clip(t, "")).filter(Boolean)
       : [];
     const kind = m?.kind === "supplement" ? "supplement" : "medication";
     const when = m?.asNeeded === true ? "as needed" : `${clip(m?.frequency, "?")}, at ${times.length ? times.join(", ") : "no set time"}`;
-    const until = typeof m?.endDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(m.endDate) ? `, until ${m.endDate}` : "";
+    const end = validDate(m?.endDate);
+    const until = end ? `, until ${end}` : "";
     return `- [${kind}] ${clip(m?.name, "Unknown")} (${clip(m?.dosage, "?")}), ${when}${until}`;
   });
   return `<user_medications>\nThe user's saved medications:\n${lines.join("\n")}\n</user_medications>`;

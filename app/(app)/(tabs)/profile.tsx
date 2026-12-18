@@ -27,6 +27,8 @@ import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { useFocusPref } from "../../../src/hooks/useFocusPref";
+import { useAiConsent } from "../../../src/hooks/useAiConsent";
+import { revokeAiConsent } from "../../../src/utils/ai-consent";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { color, font } from "../../../src/theme/tokens";
 import {
@@ -71,6 +73,17 @@ export default function ProfileScreen() {
   const { uri: photoUri, save: savePhoto, saving: savingPhoto } = useProfilePhoto();
   const [remindersOn, setRemindersOn] = useState(true);
   const toast = useToast();
+  const aiConsent = useAiConsent();
+  // Turning sharing off is immediate; turning it on happens where it's used
+  // (the assistant or scanner asks before the first send).
+  const onAiSharing = async () => {
+    if (aiConsent === "granted") {
+      await revokeAiConsent();
+      toast("info", "AI sharing is off. Nothing is sent until you allow it again.");
+    } else {
+      router.push("/(app)/ai-chat" as never);
+    }
+  };
   // Re-tapping the You tab scrolls back to the top, like Home and Meds.
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
@@ -336,6 +349,12 @@ export default function ProfileScreen() {
                 icon="Sparkles"
                 label="SimpliCare AI"
                 onPress={() => router.push("/(app)/ai-chat" as never)}
+              />
+              <SettingRow
+                icon="Shield"
+                label="AI data sharing"
+                rightText={aiConsent === "granted" ? "On" : "Off"}
+                onPress={onAiSharing}
               />
               <SettingRow
                 icon="Plus"
