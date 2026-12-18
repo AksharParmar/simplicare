@@ -188,10 +188,16 @@ export default function OnboardingScreen() {
               paddingHorizontal: 26,
             }}
           >
-            <Pressable onPress={goBack} hitSlop={8} style={{ marginLeft: -6 }}>
+            <Pressable
+              onPress={goBack}
+              hitSlop={8}
+              style={{ marginLeft: -6 }}
+              accessibilityRole="button"
+              accessibilityLabel="Back"
+            >
               <Icon name="ChevronLeft" size={26} color="#FFFFFF" />
             </Pressable>
-            <Pressable onPress={finish} hitSlop={8}>
+            <Pressable onPress={finish} hitSlop={8} accessibilityRole="button">
               <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60 }}>
                 Skip
               </Text>
@@ -360,7 +366,7 @@ export default function OnboardingScreen() {
                 )}
               </Animated.View>
               <Animated.View style={notNowStyle} pointerEvents={isLast ? "auto" : "none"}>
-                <Pressable onPress={finish} hitSlop={8} disabled={!isLast}>
+                <Pressable onPress={finish} hitSlop={8} disabled={!isLast} accessibilityRole="button">
                   <Text
                     style={{
                       fontFamily: font.regular,

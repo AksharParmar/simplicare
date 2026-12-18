@@ -62,7 +62,7 @@ export default function LocalSetupScreen() {
                   marginTop: 12,
                 }}
               >
-                Your medications stay on this device. You can sync to the cloud anytime from Profile.
+                Your medications stay on this device. You can sync to the cloud anytime from the You tab.
               </Text>
 
               <View style={{ marginTop: 30 }}>

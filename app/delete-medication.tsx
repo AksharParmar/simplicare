@@ -12,31 +12,24 @@ import { Icon } from "../src/components/primitives/Icon";
 import { color, font } from "../src/theme/tokens";
 import { haptic } from "../src/utils/haptics";
 
-type NavRoute = {
-  name: string;
-  params?: object;
-  state?: { index?: number; routes: NavRoute[] };
-};
+type NavState = { index?: number; routes: NavRoute[] };
+type NavRoute = { name: string; params?: object; state?: NavState };
 
-// Where to land once the med is gone. If its detail/edit screens are open
-// (deleted from Edit), that's whatever sits beneath its detail screen: the
-// tab it was opened from (Meds or Home), or a pushed page like Adherence.
-// Null when none are open (deleted from the Meds list): just close the dialog.
-function hrefBelowMedScreens(root: { routes: NavRoute[] } | undefined, medId: string): string | null {
-  const app = root?.routes.find((r) => r.name === "(app)")?.state;
-  if (!app) return null;
-  const first = app.routes.findIndex(
-    (r) => r.name.startsWith("medication/[id]") && (r.params as { id?: string } | undefined)?.id === medId
+// How many screens of this med (its detail and edit) sit on top of a stack —
+// i.e. it was deleted from Edit. Searches the whole tree rather than assuming
+// where the app stack lives. 0 when none are open (deleted from the Meds
+// list): just close the dialog.
+function medScreensOnTop(state: NavState | undefined, medId: string): number {
+  if (!state) return 0;
+  const first = state.routes.findIndex(
+    (r) => r.name.startsWith("medication/") && (r.params as { id?: string } | undefined)?.id === medId
   );
-  if (first < 1) return null;
-  const below = app.routes[first - 1];
-  if (below.name === "(tabs)") {
-    const tabs = below.state;
-    const tab = tabs?.routes[tabs.index ?? 0]?.name;
-    return `/(app)/${tab ?? "home"}`;
+  if (first >= 0) return state.routes.length - first;
+  for (const r of state.routes) {
+    const n = medScreensOnTop(r.state, medId);
+    if (n) return n;
   }
-  // A dynamic route can't be rebuilt from its name alone; Home is a safe floor.
-  return below.name.includes("[") ? "/(app)/home" : `/(app)/${below.name}`;
+  return 0;
 }
 
 export default function DeleteMedication() {
@@ -61,14 +54,15 @@ export default function DeleteMedication() {
       await cancelMedReminder(params.id);
       haptic.success();
       // From the list: close and stay there (it reloads on focus, dropping the
-      // row). From Edit: also pop the deleted med's detail/edit screens by
-      // popping back (not replacing) to the screen below them.
-      const below = hrefBelowMedScreens(
-        navigation.getRootState() as { routes: NavRoute[] } | undefined,
-        params.id
-      );
-      if (below) close(() => router.dismissTo(below as never));
-      else close();
+      // row). From Edit: close, then pop the deleted med's detail/edit screens
+      // so you land wherever you opened it from (Meds, Home, Adherence…).
+      const count = medScreensOnTop(navigation.getRootState() as NavState | undefined, params.id);
+      if (count > 0) {
+        close(() => {
+          router.back();
+          router.dismiss(count);
+        });
+      } else close();
     } catch (e) {
       const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Failed to delete.";
       haptic.error();

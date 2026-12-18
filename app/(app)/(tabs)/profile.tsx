@@ -111,7 +111,7 @@ export default function ProfileScreen() {
   // see app-icon.ts). Selecting the platform default resets to the manifest
   // icon rather than enabling an alias.
   const onChangeIcon = async (key: AppIconKey) => {
-    await savePrefIcon(key);
+    const previous = iconKey;
     setIconKey(key);
     try {
       if (key === DEFAULT_ICON) {
@@ -119,7 +119,10 @@ export default function ProfileScreen() {
       } else {
         await setAlternateAppIcon(APP_ICON_ALIAS[key]);
       }
+      // Only remember the choice once the launcher actually accepted it.
+      await savePrefIcon(key);
     } catch {
+      setIconKey(previous);
       toast("error", "Couldn't change the launcher icon on this build.");
     }
   };

@@ -88,6 +88,9 @@ export default function MedicationEdit() {
       setTimes(m.times);
       setNote(m.note ?? "");
       setMed(m);
+    }).catch((e) => {
+      // Deleted underneath us (the delete flow pops this screen).
+      if (__DEV__) console.warn("[edit] load failed", e);
     });
     return () => {
       cancelled = true;

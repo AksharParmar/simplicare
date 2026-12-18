@@ -161,15 +161,18 @@ export function Field({
 // A form-level error line. It always reserves one line of height, so the
 // message appearing doesn't shove the button below it out from under the
 // user's finger; it fades in and out instead of popping.
+// Reserves two lines (most messages wrap to at most two on a phone), so the
+// button below never shifts when an error appears or clears.
 export function FormError({ message, glass = false }: { message: string | null; glass?: boolean }) {
   return (
-    <View style={{ minHeight: 18 }}>
+    <View style={{ minHeight: 36 }}>
       {message ? (
         <Animated.Text
           entering={FadeIn.duration(160)}
           exiting={FadeOut.duration(120)}
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
+          numberOfLines={2}
           style={{
             fontFamily: font.regular,
             fontSize: 13,

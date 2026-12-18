@@ -166,7 +166,15 @@ export default function MedicationDetail() {
     setMed(m);
   }, [params.id, store]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  // The med can vanish underneath this screen (deleted from Edit); the delete
+  // flow pops this screen, so a failed refetch here is expected, not an error.
+  useFocusEffect(
+    useCallback(() => {
+      load().catch((e) => {
+        if (__DEV__) console.warn("[detail] load failed", e);
+      });
+    }, [load])
+  );
 
   if (!med) {
     return (
