@@ -55,7 +55,7 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
         {every ? (
           <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.teal }}>Every day</Text>
         ) : (
-          <Pressable onPress={() => onChange([])} hitSlop={6} accessibilityRole="button">
+          <Pressable onPress={() => onChange([])} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} accessibilityRole="button">
             <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.teal }}>Set to every day</Text>
           </Pressable>
         )}
@@ -67,6 +67,8 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
             <Pressable
               key={d}
               onPress={() => toggle(d)}
+              // 40pt circles plus slop reach 44pt without crowding the row.
+              hitSlop={{ top: 2, bottom: 2, left: 2, right: 2 }}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: on }}
               accessibilityLabel={DAY_NAMES[d]}
@@ -81,7 +83,10 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
                 backgroundColor: on ? (every ? color.pale : color.teal) : color.surface,
               }}
             >
-              <Text style={{ fontFamily: font.medium, fontSize: 14, color: on ? (every ? color.teal2 : "#fff") : color.gray }}>
+              <Text
+                maxFontSizeMultiplier={1.3}
+                style={{ fontFamily: font.medium, fontSize: 14, color: on ? (every ? color.teal2 : "#fff") : color.gray }}
+              >
                 {l}
               </Text>
             </Pressable>
@@ -95,7 +100,21 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
 // Medications only: one more nudge if a dose is still unchecked.
 export function FollowUpToggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+    // One labelled switch for screen readers (Toggle itself has no label).
+    <View
+      accessible
+      accessibilityRole="switch"
+      accessibilityLabel="Remind me again"
+      accessibilityHint="One more nudge 30 minutes later if it isn't checked off."
+      accessibilityState={{ checked: value }}
+      accessibilityActions={[{ name: "activate" }]}
+      onAccessibilityAction={(e) => {
+        if (e.nativeEvent.actionName !== "activate") return;
+        haptic.selection();
+        onChange(!value);
+      }}
+      style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
+    >
       <View style={{ flex: 1 }}>
         <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }}>Remind me again</Text>
         <Text style={hintStyle}>One more nudge 30 minutes later if it isn&apos;t checked off.</Text>
@@ -122,7 +141,7 @@ export function CourseField({
 }) {
   if (!open && !endDate) {
     return (
-      <Pressable onPress={onOpen} hitSlop={6} accessibilityRole="button" style={linkRow}>
+      <Pressable onPress={onOpen} hitSlop={10} accessibilityRole="button" style={linkRow}>
         <Icon name="Calendar" size={15} color={color.teal} strokeWidth={1.8} />
         <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Add an end date</Text>
       </Pressable>
@@ -158,11 +177,13 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
         haptic.selection();
         onPress();
       }}
+      hitSlop={{ top: 3, bottom: 3 }}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       style={{
         paddingHorizontal: 13,
-        height: 38,
+        paddingVertical: 8,
+        minHeight: 38,
         justifyContent: "center",
         borderRadius: radius.sm,
         borderWidth: 1,
@@ -193,6 +214,7 @@ export function Suggestion({
     <Animated.View
       entering={fade}
       exiting={fadeOut}
+      accessibilityLiveRegion="polite"
       style={{
         flexDirection: "row",
         gap: 10,
@@ -206,10 +228,10 @@ export function Suggestion({
       <View style={{ flex: 1, gap: 8 }}>
         <Text style={{ fontFamily: font.regular, fontSize: 13, lineHeight: 18, color: color.forest }}>{text}</Text>
         <View style={{ flexDirection: "row", gap: 16 }}>
-          <Pressable onPress={onAction} hitSlop={6} accessibilityRole="button">
+          <Pressable onPress={onAction} hitSlop={linkSlop} accessibilityRole="button">
             <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.teal2 }}>{action}</Text>
           </Pressable>
-          <Pressable onPress={onDismiss} hitSlop={6} accessibilityRole="button">
+          <Pressable onPress={onDismiss} hitSlop={linkSlop} accessibilityRole="button">
             <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.gray }}>Not now</Text>
           </Pressable>
         </View>
@@ -233,4 +255,6 @@ export function looksLikeCourse(name: string): boolean {
 
 const labelStyle = { fontFamily: font.regular, fontSize: 13, color: color.gray } as const;
 const hintStyle = { fontFamily: font.regular, fontSize: 12, lineHeight: 17, color: color.gray, paddingHorizontal: 2 } as const;
+// Text-only buttons: slop takes a ~16pt line to a 44pt target.
+const linkSlop = { top: 14, bottom: 14, left: 8, right: 8 };
 const linkRow = { flexDirection: "row", alignItems: "center", gap: 7, paddingVertical: 4 } as const;

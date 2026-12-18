@@ -112,6 +112,8 @@ function SwipeRow({
       <Pressable
         onPress={onOpen}
         accessibilityRole="button"
+        accessibilityLabel={rowLabel(med)}
+        accessibilityHint="Opens details"
         // Swiping isn't discoverable with a screen reader; offer Delete as an action.
         accessibilityActions={[{ name: "delete", label: "Delete" }]}
         onAccessibilityAction={(e) => {
@@ -123,14 +125,15 @@ function SwipeRow({
           { backgroundColor: pressed ? color.pale : color.surface },
         ]}
       >
+        {/* Kind icon is colour + shape only; the row label says it in words. */}
         <View style={[styles.rowIcon, { backgroundColor: KIND_TINT[med.kind].bg }]}>
           <Icon name={KIND_ICON[med.kind]} size={20} color={KIND_TINT[med.kind].fg} strokeWidth={1.8} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={1}>
+          <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={2}>
             {med.name}
           </Text>
-          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>
+          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
             {med.dose ? `${med.dose} · ${med.freq}` : med.freq}
             {courseLabel(med)}
           </Text>
@@ -142,6 +145,19 @@ function SwipeRow({
       </Pressable>
     </ReanimatedSwipeable>
   );
+}
+
+// Spoken summary of a row: the kind (shown only as an icon) and every detail.
+function rowLabel(med: Medication): string {
+  const parts = [
+    med.name,
+    med.kind === "supplement" ? "supplement" : "",
+    med.dose,
+    med.freq.replace("×", " times"),
+    courseLabel(med).replace(" · ", ""),
+    med.asNeeded ? "" : med.time,
+  ];
+  return parts.filter(Boolean).join(", ");
 }
 
 function courseLabel(med: Medication): string {
@@ -290,6 +306,7 @@ export default function MedicationsScreen() {
                             haptic.selection();
                             setFilter(f.value);
                           }}
+                          hitSlop={{ top: 6, bottom: 6 }}
                           accessibilityRole="button"
                           accessibilityState={{ selected: on }}
                           style={[

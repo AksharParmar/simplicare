@@ -14,6 +14,7 @@ import Animated, {
   useAnimatedRef,
   useAnimatedScrollHandler,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   type SharedValue,
 } from "react-native-reanimated";
@@ -62,9 +63,11 @@ function Dots({ progress }: { progress: SharedValue<number> }) {
 }
 
 // A full-width page in two layers: the demo drifts further than the copy
-// against the swipe, which gives the pager depth without any chrome.
+// against the swipe, which gives the pager depth without any chrome. With
+// Reduce Motion on, pages only cross-fade (no drift or scale).
 function Page({
   index,
+  current,
   progress,
   width,
   height,
@@ -74,6 +77,8 @@ function Page({
   body,
 }: {
   index: number;
+  // Off-screen pages are hidden from screen readers (they're faded out).
+  current: boolean;
   progress: SharedValue<number>;
   width: number;
   height: number;
@@ -82,10 +87,13 @@ function Page({
   title: ReactNode;
   body: string;
 }) {
+  const reduceMotion = useReducedMotion();
   const demoStyle = useAnimatedStyle(() => {
     const input = [index - 1, index, index + 1];
+    const opacity = interpolate(progress.value, input, [0, 1, 0], Extrapolation.CLAMP);
+    if (reduceMotion) return { opacity };
     return {
-      opacity: interpolate(progress.value, input, [0, 1, 0], Extrapolation.CLAMP),
+      opacity,
       transform: [
         { translateX: interpolate(progress.value, input, [width * 0.35, 0, -width * 0.35], Extrapolation.CLAMP) },
         { scale: interpolate(progress.value, input, [0.94, 1, 0.94], Extrapolation.CLAMP) },
@@ -94,18 +102,34 @@ function Page({
   });
   const copyStyle = useAnimatedStyle(() => {
     const input = [index - 1, index, index + 1];
+    const opacity = interpolate(progress.value, input, [0, 1, 0], Extrapolation.CLAMP);
+    if (reduceMotion) return { opacity };
     return {
-      opacity: interpolate(progress.value, input, [0, 1, 0], Extrapolation.CLAMP),
+      opacity,
       transform: [
         { translateX: interpolate(progress.value, input, [width * 0.12, 0, -width * 0.12], Extrapolation.CLAMP) },
       ],
     };
   });
   return (
-    <View style={{ width, height, paddingHorizontal: 28 }}>
-      <Animated.View style={[{ flex: 1, justifyContent: "center" }, demoStyle]}>{demo}</Animated.View>
+    <View
+      style={{ width, height, paddingHorizontal: 28 }}
+      accessibilityElementsHidden={!current}
+      importantForAccessibility={current ? "auto" : "no-hide-descendants"}
+    >
+      {/* The looping demo is illustration (sample names and times), so screen
+          readers get the headline and body below instead. */}
+      <Animated.View
+        style={[{ flex: 1, justifyContent: "center" }, demoStyle]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        {demo}
+      </Animated.View>
+      {/* Display sizes are capped so the copy can't push the demo off the page. */}
       <Animated.View style={[{ paddingBottom: 28 }, copyStyle]}>
         <Text
+          maxFontSizeMultiplier={1.5}
           style={{
             fontFamily: font.medium,
             fontSize: 12,
@@ -117,10 +141,15 @@ function Page({
         >
           {step}
         </Text>
-        <Text style={{ fontFamily: font.serif, fontSize: 44, lineHeight: 46, color: "#fff", letterSpacing: -0.5 }}>
+        <Text
+          accessibilityRole="header"
+          maxFontSizeMultiplier={1.2}
+          style={{ fontFamily: font.serif, fontSize: 44, lineHeight: 46, color: "#fff", letterSpacing: -0.5 }}
+        >
           {title}
         </Text>
         <Text
+          maxFontSizeMultiplier={1.6}
           style={{
             fontFamily: font.light,
             fontSize: 16,
@@ -226,15 +255,19 @@ export default function OnboardingScreen() {
           >
             <Pressable
               onPress={goBack}
-              hitSlop={8}
+              hitSlop={10}
               style={{ marginLeft: -6 }}
               accessibilityRole="button"
               accessibilityLabel="Back"
             >
               <Icon name="ChevronLeft" size={26} color="#FFFFFF" />
             </Pressable>
-            <Pressable onPress={finish} hitSlop={8} accessibilityRole="button">
-              <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60 }}>
+            <Pressable
+              onPress={finish}
+              hitSlop={{ top: 13, bottom: 13, left: 12, right: 12 }}
+              accessibilityRole="button"
+            >
+              <Text maxFontSizeMultiplier={1.6} style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60 }}>
                 Skip
               </Text>
             </Pressable>
@@ -261,6 +294,7 @@ export default function OnboardingScreen() {
           >
             <Page
               index={0}
+              current={page === 0}
               progress={progress}
               width={width}
               height={pagerH}
@@ -271,6 +305,7 @@ export default function OnboardingScreen() {
             />
             <Page
               index={1}
+              current={page === 1}
               progress={progress}
               width={width}
               height={pagerH}
@@ -281,6 +316,7 @@ export default function OnboardingScreen() {
             />
             <Page
               index={2}
+              current={page === 2}
               progress={progress}
               width={width}
               height={pagerH}
@@ -292,7 +328,9 @@ export default function OnboardingScreen() {
           </Animated.ScrollView>
 
           <Animated.View entering={rise(3)} style={{ gap: 18, paddingHorizontal: 26 }}>
-            <Dots progress={progress} />
+            <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+              <Dots progress={progress} />
+            </View>
             <View style={{ gap: 12 }}>
               {/* Keyed so the label cross-fades when the last slide arrives. */}
               <Animated.View key={isLast ? "allow" : "continue"} entering={FadeIn.duration(220)}>
@@ -305,8 +343,19 @@ export default function OnboardingScreen() {
                   </Button>
                 )}
               </Animated.View>
-              <Animated.View style={notNowStyle} pointerEvents={isLast ? "auto" : "none"}>
-                <Pressable onPress={finish} hitSlop={8} disabled={!isLast} accessibilityRole="button">
+              <Animated.View
+                style={notNowStyle}
+                pointerEvents={isLast ? "auto" : "none"}
+                // Invisible until the last slide, so keep it from screen readers too.
+                accessibilityElementsHidden={!isLast}
+                importantForAccessibility={isLast ? "auto" : "no-hide-descendants"}
+              >
+                <Pressable
+                  onPress={finish}
+                  hitSlop={{ top: 10, bottom: 13, left: 16, right: 16 }}
+                  disabled={!isLast}
+                  accessibilityRole="button"
+                >
                   <Text
                     style={{
                       fontFamily: font.regular,

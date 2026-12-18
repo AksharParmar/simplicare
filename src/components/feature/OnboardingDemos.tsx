@@ -3,7 +3,7 @@
 // arriving) on a single timeline `t` (0 → 1) that repeats while its slide is
 // on screen. With Reduce Motion on, they hold on their finished frame.
 import { useEffect } from "react";
-import { Text, View, type TextStyle } from "react-native";
+import { PixelRatio, Text, View, type TextStyle } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -17,6 +17,11 @@ import Animated, {
 } from "react-native-reanimated";
 import { color, font } from "../../theme/tokens";
 import { Icon } from "../primitives/Icon";
+
+// The demos are fixed-size mockups (typed lines, notification banners), so
+// their text only scales a little with Dynamic Type. They're decorative: the
+// onboarding pager hides them from screen readers.
+const TEXT_CAP = 1.3;
 
 // Progress through [a, b] of the timeline, eased. 0 before, 1 after.
 function seg(t: number, a: number, b: number) {
@@ -83,10 +88,12 @@ function TypedLine({
       transform: [{ translateX: width.value * (Math.ceil(p * steps) / steps) + 2 }],
     };
   });
-  const h = (style.fontSize ?? 16) * 1.3;
+  // Row height follows the (capped) text scale so larger text isn't clipped.
+  const h = (style.fontSize ?? 16) * 1.3 * Math.min(PixelRatio.getFontScale(), TEXT_CAP);
   return (
     <View style={{ height: h, justifyContent: "center" }}>
       <Text
+        maxFontSizeMultiplier={TEXT_CAP}
         style={[style, { position: "absolute", opacity: 0 }]}
         numberOfLines={1}
         onLayout={(e) => {
@@ -97,7 +104,7 @@ function TypedLine({
       </Text>
       <Animated.View style={[{ overflow: "hidden", height: h, justifyContent: "center" }, clip]}>
         {/* Absolutely placed so the clip never squeezes (and ellipsizes) it. */}
-        <Text style={[style, { position: "absolute", left: 0, width: 600 }]}>{text}</Text>
+        <Text maxFontSizeMultiplier={TEXT_CAP} style={[style, { position: "absolute", left: 0, width: 600 }]}>{text}</Text>
       </Animated.View>
       <Animated.View
         style={[
@@ -141,7 +148,7 @@ function Chip({ t, at, label }: { t: SharedValue<number>; at: number; label: str
         style,
       ]}
     >
-      <Text style={{ fontFamily: font.medium, fontSize: 13, color: "#fff" }}>{label}</Text>
+      <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.medium, fontSize: 13, color: "#fff" }}>{label}</Text>
     </Animated.View>
   );
 }
@@ -164,12 +171,12 @@ export function AddDemo({ active }: { active: boolean }) {
     <Animated.View style={[{ gap: 26 }, fade]}>
       <Animated.View style={[{ gap: 18 }, form]}>
         <View>
-          <Text style={label}>Medication name</Text>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={label}>Medication name</Text>
           <TypedLine t={t} from={0.06} to={0.28} text="Metformin" style={{ fontFamily: font.serif, fontSize: 30, color: "#fff" }} />
           <FieldUnderline t={t} from={0.06} to={0.28} />
         </View>
         <View>
-          <Text style={label}>Dosage</Text>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={label}>Dosage</Text>
           <TypedLine t={t} from={0.32} to={0.44} text="500 mg" style={{ fontFamily: font.serif, fontSize: 30, color: "#fff" }} />
           <FieldUnderline t={t} from={0.32} to={0.44} />
         </View>
@@ -197,8 +204,8 @@ export function AddDemo({ active }: { active: boolean }) {
           </Animated.View>
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: font.medium, fontSize: 16, color: "#fff" }}>Metformin</Text>
-          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.whiteAlpha.a60 }}>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.medium, fontSize: 16, color: "#fff" }}>Metformin</Text>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.regular, fontSize: 13, color: color.whiteAlpha.a60 }}>
             8:00 AM · 500 mg · added to today
           </Text>
         </View>
@@ -253,8 +260,8 @@ function CheckRow({ t, at, row, first }: { t: SharedValue<number>; at: number; r
         </Animated.View>
       </View>
       <Animated.View style={[{ flex: 1 }, text]}>
-        <Text style={{ fontFamily: font.medium, fontSize: 16, color: "#fff" }}>{row.name}</Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.whiteAlpha.a60 }}>{row.sub}</Text>
+        <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.medium, fontSize: 16, color: "#fff" }}>{row.name}</Text>
+        <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.regular, fontSize: 13, color: color.whiteAlpha.a60 }}>{row.sub}</Text>
       </Animated.View>
       {row.supp ? <Icon name="Leaf" size={15} color={color.honeyPale} strokeWidth={1.8} /> : null}
     </View>
@@ -287,7 +294,7 @@ function WeekDot({ t, i }: { t: SharedValue<number>; i: number }) {
           style,
         ]}
       />
-      <Text style={{ fontFamily: font.medium, fontSize: 11, color: i === TODAY ? "#fff" : color.whiteAlpha.a60 }}>
+      <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.medium, fontSize: 11, color: i === TODAY ? "#fff" : color.whiteAlpha.a60 }}>
         {WEEK[i]}
       </Text>
     </View>
@@ -324,7 +331,7 @@ export function CheckDemo({ active }: { active: boolean }) {
         </View>
         <Animated.View style={[{ flexDirection: "row", alignItems: "center", gap: 5 }, streak]}>
           <Icon name="Flame" size={14} color={color.sage} strokeWidth={1.8} />
-          <Text style={{ fontFamily: font.medium, fontSize: 13, color: "#fff" }}>6-day streak</Text>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.medium, fontSize: 13, color: "#fff" }}>6-day streak</Text>
         </Animated.View>
       </View>
     </Animated.View>
@@ -362,12 +369,12 @@ function Banner({ supp, title, body }: { supp: boolean; title: string; body: str
       </View>
       <View style={{ flex: 1 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-          <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.ink }} numberOfLines={1}>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.medium, fontSize: 14, color: color.ink }} numberOfLines={1}>
             {title}
           </Text>
-          <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }}>now</Text>
+          <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }}>now</Text>
         </View>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 1 }} numberOfLines={1}>
+        <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 1 }} numberOfLines={1}>
           {body}
         </Text>
       </View>
@@ -395,8 +402,8 @@ export function NudgeDemo({ active }: { active: boolean }) {
   return (
     <Animated.View style={[{ gap: 26 }, fade]}>
       <Animated.View style={[{ alignItems: "center" }, clock]}>
-        <Text style={{ fontFamily: font.light, fontSize: 64, color: "#fff", letterSpacing: -1, lineHeight: 70 }}>8:00</Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a70 }}>Friday, December 18</Text>
+        <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.light, fontSize: 64, color: "#fff", letterSpacing: -1, lineHeight: 70 }}>8:00</Text>
+        <Text maxFontSizeMultiplier={TEXT_CAP} style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a70 }}>Friday, December 18</Text>
       </Animated.View>
       <View style={{ height: BANNER_H * 2 + 10 }}>
         <Animated.View style={[{ position: "absolute", left: 0, right: 0 }, first]}>

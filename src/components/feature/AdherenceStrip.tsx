@@ -52,11 +52,21 @@ export function AdherenceStrip({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`This week, ${percent}% on track, ${streakDays}-day streak. ${summary}`}
-      accessibilityHint="Opens the adherence calendar"
+      accessibilityLabel={`This week, ${percent}% on track, ${streakDays}-day ${streakNoun ? `${streakNoun} ` : ""}streak. ${summary}`}
+      accessibilityHint={onPress ? "Opens the adherence calendar" : undefined}
     >
       <GlassCard variant="glassLight" style={{ padding: 18, marginTop: 18 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        {/* Wraps so the streak pill drops below the percentage at large text sizes. */}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 14,
+          }}
+        >
           <View>
             <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 7, marginTop: 3 }}>
@@ -88,6 +98,7 @@ export function AdherenceStrip({
             return (
               <View key={i} style={{ alignItems: "center", gap: 7 }}>
                 <Text
+                  maxFontSizeMultiplier={1.6}
                   style={{
                     fontFamily: font.regular,
                     fontSize: 11,

@@ -19,7 +19,10 @@ export function KindBadge({ kind }: { kind: ItemKind }) {
       }}
     >
       <Icon name={KIND_ICON[kind]} size={11} color={tint.fg} strokeWidth={2} />
-      <Text style={{ fontFamily: font.medium, fontSize: 11, color: tint.fg }}>{KIND_LABEL[kind]}</Text>
+      {/* Small pill: grows with Dynamic Type, but capped so it can't crowd the row. */}
+      <Text maxFontSizeMultiplier={1.5} style={{ fontFamily: font.medium, fontSize: 11, color: tint.fg }}>
+        {KIND_LABEL[kind]}
+      </Text>
     </View>
   );
 }

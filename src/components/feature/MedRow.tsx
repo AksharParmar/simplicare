@@ -21,6 +21,8 @@ type Props = {
 };
 
 export function MedRow({ name, timeLabel, dose, taken, first, kind, extra, onToggle, onOpen }: Props) {
+  // The badge is colour + icon + word; say the kind out loud too.
+  const kindWord = kind === "supplement" ? ", supplement" : "";
   return (
     <View
       style={{
@@ -43,7 +45,7 @@ export function MedRow({ name, timeLabel, dose, taken, first, kind, extra, onTog
         hitSlop={10}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: taken }}
-        accessibilityLabel={`Mark ${name} ${timeLabel} dose ${taken ? "not taken" : "taken"}`}
+        accessibilityLabel={`${name}${kindWord}, ${timeLabel} dose taken`}
       >
         <Check done={taken} />
       </Pressable>
@@ -51,8 +53,8 @@ export function MedRow({ name, timeLabel, dose, taken, first, kind, extra, onTog
         onPress={onOpen}
         disabled={!onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`${name}, ${timeLabel}${dose ? `, ${dose}` : ""}${taken ? ", taken" : ""}`}
-        accessibilityHint={onOpen ? "Opens medication details" : undefined}
+        accessibilityLabel={`${name}${kindWord}, ${timeLabel}${dose ? `, ${dose}` : ""}${extra ? `, ${extra}` : ""}${taken ? ", taken" : ", not taken"}`}
+        accessibilityHint={onOpen ? "Opens details" : undefined}
         style={{ flex: 1, flexDirection: "column", gap: 2 }}
       >
         <Text
@@ -62,12 +64,13 @@ export function MedRow({ name, timeLabel, dose, taken, first, kind, extra, onTog
             color: taken ? color.gray : color.ink,
             textDecorationLine: taken ? "line-through" : "none",
           }}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {name}
         </Text>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }} numberOfLines={1}>
+        {/* Time and dose wrap rather than truncate at large text sizes. */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }}>
             {timeLabel}
             {dose ? ` · ${dose}` : ""}
             {extra ? ` · ${extra}` : ""}
@@ -81,8 +84,10 @@ export function MedRow({ name, timeLabel, dose, taken, first, kind, extra, onTog
           onPress={onOpen}
           hitSlop={10}
           style={{ padding: 4 }}
-          accessibilityRole="button"
-          accessibilityLabel={`${name} details`}
+          // Same action as the row itself, so screen readers skip it.
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
         >
           <Icon name="ChevronRight" size={18} color="#C9C8C2" />
         </Pressable>
