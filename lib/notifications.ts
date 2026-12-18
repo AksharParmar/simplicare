@@ -10,6 +10,19 @@ const PREF_KEY = "prefs.notifications";
 const SHOW_NAMES_KEY = "prefs.notifications.show-names";
 const BETA_NOTICE_ID_KEY = "beta-notice-id";
 const BETA_NOTICE_CHANNEL = "updates";
+// Android channels: medications ring at high importance; supplements are quieter
+// and can be muted on their own without touching medication reminders.
+const MED_CHANNEL = "reminders";
+const SUPP_CHANNEL = "supplements";
+// Notification category carrying the "Mark taken" / "Snooze" buttons.
+export const DOSE_CATEGORY = "dose";
+export const ACTION_TAKEN = "taken";
+export const ACTION_SNOOZE = "snooze";
+const SNOOZE_MIN = 10;
+
+// What a dose reminder carries so its buttons know which dose they act on.
+// `date` is only set on snoozed copies (a snooze can cross midnight).
+export type DoseNotificationData = { medId: string; time?: string; date?: string; kind?: "medication" | "supplement" };
 
 // medId -> list of scheduled notification ids (one per dose time).
 type NotifMap = Record<string, string[]>;
@@ -142,7 +155,8 @@ export async function scheduleMedReminder(
 
   const showNames = await isShowMedNamesEnabled();
   const supplement = med.kind === "supplement";
-  const content: Notifications.NotificationContentInput = {
+  const channelId = supplement ? SUPP_CHANNEL : MED_CHANNEL;
+  const base: Notifications.NotificationContentInput = {
     title: supplement ? "Time for your supplements" : "Time for your medication",
     body: showNames
       ? med.dosage
@@ -151,41 +165,59 @@ export async function scheduleMedReminder(
       : supplement
         ? "A quick check-in for today's routine."
         : "Open SimpliCare to see which dose is due.",
-    data: { medId: med.id },
     sound: "default",
+    categoryIdentifier: DOSE_CATEGORY,
+    // Medication reminders break through Focus modes (needs the
+    // time-sensitive entitlement in app.json); supplements stay ordinary.
+    interruptionLevel: supplement ? "active" : "timeSensitive",
   };
+  const contentFor = (time: string): Notifications.NotificationContentInput => ({
+    ...base,
+    data: { medId: med.id, time, kind: supplement ? "supplement" : "medication" } satisfies DoseNotificationData,
+  });
   const intervalDays = intervalDaysOf(med.frequency);
   // Courses use one-shot reminders so they stop on the last day by themselves.
   const end = med.endDate ? dayjs(med.endDate).endOf("day") : null;
   const days = med.weekdays?.length && med.weekdays.length < 7 ? med.weekdays : null;
   const onDay = (d: Date) => (!end || !dayjs(d).isAfter(end)) && (!days || days.includes(d.getDay()));
-  const triggers: Notifications.SchedulableNotificationTriggerInput[] = intervalDays || end
-    ? upcomingIntervalDoses(intervalDays ?? 1, med.createdAt, parsed)
-        .filter(onDay)
-        .map((date) => ({
-        type: Notifications.SchedulableTriggerInputTypes.DATE,
-        date,
-      }))
-    : days
-      ? // Pinned weekdays repeat weekly on those days (expo: 1 = Sunday).
-        days.flatMap((d) =>
-          parsed.map((t) => ({
-            type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
-            weekday: d + 1,
-            hour: t.hour,
-            minute: t.minute,
+  const hhmm = (h: number, m: number) => `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+  // Each trigger pairs with the dose time it's for, so its buttons can act on it.
+  const triggers: { time: string; trigger: Notifications.SchedulableNotificationTriggerInput }[] =
+    intervalDays || end
+      ? upcomingIntervalDoses(intervalDays ?? 1, med.createdAt, parsed)
+          .filter(onDay)
+          .map((date) => ({
+            time: dayjs(date).format("HH:mm"),
+            trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date, channelId },
           }))
-        )
-      : parsed.map((t) => ({
-        type: Notifications.SchedulableTriggerInputTypes.DAILY,
-        hour: t.hour,
-        minute: t.minute,
-      }));
+      : days
+        ? // Pinned weekdays repeat weekly on those days (expo: 1 = Sunday).
+          days.flatMap((d) =>
+            parsed.map((t) => ({
+              time: hhmm(t.hour, t.minute),
+              trigger: {
+                type: Notifications.SchedulableTriggerInputTypes.WEEKLY,
+                weekday: d + 1,
+                hour: t.hour,
+                minute: t.minute,
+                channelId,
+              },
+            }))
+          )
+        : parsed.map((t) => ({
+            time: hhmm(t.hour, t.minute),
+            trigger: {
+              type: Notifications.SchedulableTriggerInputTypes.DAILY,
+              hour: t.hour,
+              minute: t.minute,
+              channelId,
+            },
+          }));
 
   try {
     const ids: string[] = [];
-    for (const trigger of triggers) {
-      ids.push(await Notifications.scheduleNotificationAsync({ content, trigger }));
+    for (const { time, trigger } of triggers) {
+      ids.push(await Notifications.scheduleNotificationAsync({ content: contentFor(time), trigger }));
     }
 
     const map = await readMap();
@@ -201,14 +233,14 @@ export async function scheduleMedReminder(
       for (const at of doses) {
         const id = await Notifications.scheduleNotificationAsync({
           content: {
+            ...contentFor(dayjs(at).format("HH:mm")),
             title: "Still due",
             body: showNames ? `${med.name} isn't checked off yet.` : "A dose isn't checked off yet.",
-            data: { medId: med.id },
-            sound: "default",
           },
           trigger: {
             type: Notifications.SchedulableTriggerInputTypes.DATE,
             date: dayjs(at).add(FOLLOW_UP_MIN, "minute").toDate(),
+            channelId,
           },
         });
         followUps[followUpKey(med.id, dayjs(at).format("YYYY-MM-DD"), dayjs(at).format("HH:mm"))] = id;
@@ -228,6 +260,47 @@ async function readFollowUps(): Promise<FollowUpMap> {
 
 async function writeFollowUps(next: FollowUpMap): Promise<void> {
   await storage.set(FOLLOW_UP_KEY, next);
+}
+
+// "Snooze" on a reminder: the same reminder again in a few minutes, pinned to
+// the original dose's date so a late-night snooze still records the right day.
+export async function snoozeReminder(notification: Notifications.Notification): Promise<void> {
+  const { content } = notification.request;
+  const data = content.data as DoseNotificationData | undefined;
+  if (!data?.medId) return;
+  const at = dayjs(notification.date);
+  await Notifications.scheduleNotificationAsync({
+    content: {
+      title: content.title ?? undefined,
+      body: content.body ?? undefined,
+      sound: "default",
+      categoryIdentifier: DOSE_CATEGORY,
+      interruptionLevel: data.kind === "supplement" ? "active" : "timeSensitive",
+      data: { ...data, date: data.date ?? at.format("YYYY-MM-DD") } satisfies DoseNotificationData,
+    },
+    trigger: {
+      type: Notifications.SchedulableTriggerInputTypes.DATE,
+      date: dayjs().add(SNOOZE_MIN, "minute").toDate(),
+      channelId: data.kind === "supplement" ? SUPP_CHANNEL : MED_CHANNEL,
+    },
+  });
+}
+
+// The "Mark taken" / "Snooze" buttons on every dose reminder. Taken runs in
+// the background; nothing about the dose is shown on the button itself.
+export async function registerNotificationCategories(): Promise<void> {
+  try {
+    await Notifications.setNotificationCategoryAsync(DOSE_CATEGORY, [
+      { identifier: ACTION_TAKEN, buttonTitle: "Mark taken", options: { opensAppToForeground: false } },
+      {
+        identifier: ACTION_SNOOZE,
+        buttonTitle: `Snooze ${SNOOZE_MIN} min`,
+        options: { opensAppToForeground: false },
+      },
+    ]);
+  } catch (err) {
+    if (__DEV__) console.warn("[notifications] categories failed", err);
+  }
 }
 
 // Checking a dose off cancels its "still due" nudge.
@@ -369,6 +442,12 @@ export async function ensureAndroidChannel(): Promise<void> {
     sound: "default",
     vibrationPattern: [0, 250, 250, 250],
     // Respect the system "hide sensitive content on lock screen" setting.
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
+  });
+  await Notifications.setNotificationChannelAsync(SUPP_CHANNEL, {
+    name: "Supplement reminders",
+    importance: Notifications.AndroidImportance.DEFAULT,
+    sound: "default",
     lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
   });
   // Lower-importance channel for app/beta updates so users can mute these

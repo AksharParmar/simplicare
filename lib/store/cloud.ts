@@ -6,7 +6,8 @@ function fromDoc(d: MedicationDoc): RawMed {
     id: d.$id,
     userId: d.userId,
     name: d.name,
-    dosage: d.dosage,
+    // Optional since supplements can skip it; Appwrite returns null for "".
+    dosage: d.dosage ?? "",
     frequency: d.frequency,
     timeHHmm: d.timeHHmm,
     times: d.times,

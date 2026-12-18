@@ -121,7 +121,7 @@ async function listAll<T extends Models.Document>(collectionId: string, queries:
 export type MedicationDoc = Models.Document & {
   userId: string;
   name: string;
-  dosage: string;
+  dosage: string | null;
   frequency: string;
   timeOfDayISO: string;
   timeHHmm: string;

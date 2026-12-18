@@ -125,7 +125,8 @@ export default function ScanResultScreen() {
 
   const onSave = async () => {
     setError(null);
-    if (!name.trim() || !dose.trim()) {
+    // Supplements can skip the amount, as in the manual add form.
+    if (!name.trim() || (kind !== "supplement" && !dose.trim())) {
       // Bring the first empty field back into view.
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       (name.trim() ? doseRef : nameRef).current?.focus();
