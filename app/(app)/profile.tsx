@@ -1,6 +1,5 @@
 // 'You' tab: profile, settings menu, app-icon picker, sign out.
-import { useFocusEffect } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import {
   Alert,
@@ -26,7 +25,7 @@ import { Icon } from "../../src/components/primitives/Icon";
 import { Pill } from "../../src/components/primitives/Pill";
 import { useProfilePhoto } from "../../src/hooks/useProfilePhoto";
 import { color, font } from "../../src/theme/tokens";
-import { resetAppIcon, setAlternateAppIcon } from "expo-alternate-app-icons";
+import { resetAppIcon, setAlternateAppIcon } from "../../src/utils/app-icon";
 import {
   type AddAction,
   ADD_ACTION_LABELS,

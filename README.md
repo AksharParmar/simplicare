@@ -133,6 +133,10 @@ functions/                 — Appwrite Functions (server-side, Node) —
 - Database tables: `medications`, `adherence`, and `rate_limits` (per-user
   request/token counters for the AI functions). All document/row-level scoped.
 - Functions: `chat` (assistant + delete-account) and `scan-label` (vision).
+  Both need the `users.read` scope (email-verification check) and the
+  `RL_DB_ID` variable (rate limiter — without it they return 503). Optional
+  limit overrides: `RL_CHAT_*`, `RL_SCAN_*`, `RL_CHAT_GLOBAL_TOKENS_DAY`
+  (default 2M), `RL_SCAN_GLOBAL_TOKENS_DAY` (default 1M).
   Deploy via the Appwrite console (Git integration) or CLI.
 - Deploy note: the CLI's `push functions` is interactive; for CI/automation use
   `appwrite functions create-deployment --code <dir> --activate true`.
@@ -201,7 +205,17 @@ the public Appwrite env for cloud builds.
 
 - Per-user data isolation (document-level permissions); verified no cross-account
   access.
-- AI functions rate-limited + token-budgeted per user (bill-drain protection).
-- In-app account deletion removes account + meds + adherence + photo.
+- AI functions (`chat`, `scan-label`) only serve **verified-email** accounts,
+  allow one in-flight call per user, and are rate-limited + token-budgeted per
+  user, plus a global daily token cap per function. The limiter fails closed.
+- Client-supplied AI context and model output are length-capped and sanitized;
+  label contents are never logged.
+- On-device data (guest meds/adherence, AI chat history, prefs) is encrypted at
+  rest (XChaCha20-Poly1305, key in iOS Keychain / Android Keystore via
+  `expo-secure-store`; see `src/utils/storage.ts`). Android backups are off.
+- Profile photos are owner-only and re-encoded on upload (strips EXIF/GPS).
+- Reminders don't name the medication on the lock screen unless the user opts in.
+- In-app account deletion removes account + meds + adherence + photo + limiter
+  records; sign-out/deletion also clears device chat history and reminders.
 - AI chat history is device-local and auto-expires after 7 days.
 - No hardcoded secrets; `.env.local` gitignored; AI key server-side only.

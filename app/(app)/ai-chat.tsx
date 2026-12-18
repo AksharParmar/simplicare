@@ -1,5 +1,5 @@
 // AI assistant (cloud-only; gated for guests). Loads per-account 7-day local chat history.
-import { useFocusEffect } from "@react-navigation/native";
+import { useFocusEffect } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -10,6 +10,7 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   Text,
   TextInput,
   View,
@@ -27,6 +28,7 @@ import Animated, {
 import Markdown from "react-native-markdown-display";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type ChatMessage, sendChat } from "../../lib/api/chat";
+import { cloudErrorMessage } from "../../lib/api/cloud-errors";
 import { type Medication, sortByTime, toMedication } from "../../lib/api/medications";
 import {
   CHAT_RETENTION_DAYS,
@@ -39,6 +41,7 @@ import {
 import { useAuth } from "../../lib/auth-context";
 import { useStore } from "../../lib/store";
 import { CloudGate } from "../../src/components/feature/CloudGate";
+import { VerifyEmailGate } from "../../src/components/feature/VerifyEmailGate";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Pill } from "../../src/components/primitives/Pill";
@@ -124,6 +127,14 @@ function suggestionsFor(meds: Medication[]): string[] {
   ];
 }
 
+// Links in model output are untrusted: only open plain https URLs (no
+// tel:, sms:, intent:, custom app schemes, etc.). Returning false stops the
+// markdown renderer from opening the link itself.
+function openSafeLink(url: string): boolean {
+  if (/^https:\/\//i.test(url)) Linking.openURL(url).catch(() => {});
+  return false;
+}
+
 // Report flow for AI-generated replies (Play/App Store generative-AI policy:
 // users must be able to flag offensive AI content from inside the app).
 function reportResponse(content: string) {
@@ -176,7 +187,9 @@ function Bubble({ message }: { message: ChatMessage }) {
             {message.content}
           </Text>
         ) : (
-          <Markdown style={MD_STYLES}>{message.content}</Markdown>
+          <Markdown style={MD_STYLES} onLinkPress={openSafeLink}>
+            {message.content}
+          </Markdown>
         )}
       </View>
       {!isUser ? (
@@ -243,10 +256,10 @@ function TypingDots() {
 }
 
 export default function AIChatScreen() {
-  const { user, isLocal } = useAuth();
+  const { user, isLocal, refreshUser } = useAuth();
   const store = useStore();
   const insets = useSafeAreaInsets();
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
 
   const [meds, setMeds] = useState<Medication[]>([]);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
@@ -341,14 +354,17 @@ export default function AIChatScreen() {
     setSending(true);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
-    const reply = await sendChat(next, meds);
+    const result = await sendChat(next, meds);
+    if ("error" in result && result.error === "unverified") {
+      // Server says the email isn't verified (e.g. verified state changed
+      // server-side) — refresh so the verify gate below takes over.
+      refreshUser().catch(() => {});
+    }
     const final: ChatMessage[] = [
       ...next,
       {
         role: "assistant",
-        content:
-          reply ??
-          "Sorry — I couldn't reach the assistant just now. Check your connection and try again.",
+        content: "reply" in result ? result.reply : cloudErrorMessage(result.error, "the assistant"),
       },
     ];
     setMessages(final);
@@ -381,6 +397,21 @@ export default function AIChatScreen() {
             feature="the assistant"
             description="The AI assistant is a cloud feature. Create a free account to ask about your medications and get answers."
           />
+        </SafeAreaView>
+      </ForestBackground>
+    );
+  }
+
+  // Signed in but unverified — the server won't answer until the email is
+  // confirmed, so explain that up front instead of failing per message.
+  if (user?.kind === "cloud" && !user.emailVerified) {
+    return (
+      <ForestBackground>
+        <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
+          <View style={{ paddingHorizontal: 24, paddingTop: 6, alignItems: "center" }}>
+            <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+          </View>
+          <VerifyEmailGate tone="dark" feature="the assistant" />
         </SafeAreaView>
       </ForestBackground>
     );

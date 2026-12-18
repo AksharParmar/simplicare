@@ -1,7 +1,6 @@
 // Full medication list.
-import { useFocusEffect } from "@react-navigation/native";
 import dayjs from "dayjs";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";

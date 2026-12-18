@@ -19,7 +19,8 @@
             "scopes": [
                 "databases.read",
                 "documents.read",
-                "documents.write"
+                "documents.write",
+                "users.read"
             ],
             "path": "functions/scan-label"
         },

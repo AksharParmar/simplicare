@@ -1,15 +1,16 @@
 // Reminder / notification settings.
-import { useFocusEffect } from "@react-navigation/native";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
   cancelAllReminders,
   isRemindersEnabled,
+  isShowMedNamesEnabled,
   rescheduleAllReminders,
   requestPermissions,
   setRemindersEnabled,
+  setShowMedNames,
 } from "../../lib/notifications";
 import { useStore } from "../../lib/store";
 import { LightBackground } from "../../src/components/layout/LightBackground";
@@ -22,11 +23,13 @@ export default function RemindersScreen() {
   const router = useRouter();
   const store = useStore();
   const [enabled, setEnabled] = useState(true);
+  const [showNames, setShowNamesState] = useState(false);
   const [status, setStatus] = useState<{ kind: "info" | "error"; msg: string } | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       isRemindersEnabled().then(setEnabled);
+      isShowMedNamesEnabled().then(setShowNamesState);
     }, [])
   );
 
@@ -57,6 +60,21 @@ export default function RemindersScreen() {
       setEnabled(false);
       toast("info", "Reminders off.");
     }
+  };
+
+  // Already-scheduled reminders carry their text, so reschedule to apply.
+  const onToggleNames = async (next: boolean) => {
+    await setShowMedNames(next);
+    setShowNamesState(next);
+    if (enabled) {
+      try {
+        await rescheduleAllReminders(await store.meds.list());
+      } catch {
+        toast("error", "Couldn't update reminders.");
+        return;
+      }
+    }
+    toast("info", next ? "Reminders will name the medication." : "Reminders won't name the medication.");
   };
 
   return (
@@ -99,6 +117,31 @@ export default function RemindersScreen() {
                 </Text>
               </View>
               <Toggle value={enabled} onValueChange={onToggle} />
+            </View>
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginTop: 16,
+              }}
+            >
+              <View style={{ flex: 1, paddingRight: 12 }}>
+                <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }}>
+                  Show medication names
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: font.regular,
+                    fontSize: 13,
+                    color: color.gray,
+                    marginTop: 2,
+                  }}
+                >
+                  Names can appear on your lock screen
+                </Text>
+              </View>
+              <Toggle value={showNames} onValueChange={onToggleNames} />
             </View>
           </View>
 

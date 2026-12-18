@@ -78,11 +78,13 @@ export function createLocalStore(): Store {
         const all = await readMeds();
         const filtered = all.filter((m) => m.id !== id);
         await writeMeds(filtered);
-        // also drop adherence records for that med
+        // also drop adherence records for that med (per-dose and legacy keys)
         const adh = await readAdherence();
         const next: AdherenceMap = {};
         for (const [date, perMed] of Object.entries(adh)) {
-          const { [id]: _drop, ...rest } = perMed;
+          const rest = Object.fromEntries(
+            Object.entries(perMed).filter(([key]) => parseAdhKey(key).medId !== id)
+          );
           if (Object.keys(rest).length) next[date] = rest;
         }
         await writeAdherence(next);

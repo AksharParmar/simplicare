@@ -10,6 +10,7 @@ import { Field } from "../../src/components/primitives/Field";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { color, font } from "../../src/theme/tokens";
+import { passwordError } from "../../src/utils/password";
 
 // Landing screen for the password-recovery deep link. The email link built by
 // forgot-password redirects here as simplicare…://reset-password?userId=…&secret=…
@@ -31,7 +32,8 @@ export default function ResetPasswordScreen() {
 
   const onSubmit = async () => {
     setError(null);
-    if (password.length < 8) return setError("Password must be at least 8 characters.");
+    const pwErr = passwordError(password);
+    if (pwErr) return setError(pwErr);
     if (password !== confirm) return setError("Passwords don't match.");
     setSubmitting(true);
     try {
@@ -108,7 +110,7 @@ export default function ResetPasswordScreen() {
                     label="New password"
                     value={password}
                     onChangeText={setPassword}
-                    placeholder="At least 8 characters"
+                    placeholder="8+ chars, a letter and a number"
                     secureTextEntry
                     textContentType="newPassword"
                   />

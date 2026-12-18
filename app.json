@@ -22,10 +22,13 @@
         "foregroundImage": "./assets/icons/capsule-forest.png",
         "backgroundColor": "#04342C"
       },
-      "edgeToEdgeEnabled": true,
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO"
-      ]
+        "android.permission.RECORD_AUDIO",
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.READ_EXTERNAL_STORAGE",
+        "android.permission.WRITE_EXTERNAL_STORAGE"
+      ],
+      "allowBackup": false
     },
     "web": {
       "bundler": "metro",
@@ -104,7 +107,8 @@
             }
           }
         ]
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true

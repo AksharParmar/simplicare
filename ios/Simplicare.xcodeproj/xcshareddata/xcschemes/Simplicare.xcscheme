@@ -15,9 +15,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-               BuildableName = "simplicaremobile.app"
-               BlueprintName = "simplicaremobile"
-               ReferencedContainer = "container:simplicaremobile.xcodeproj">
+               BuildableName = "Simplicare.app"
+               BlueprintName = "Simplicare"
+               ReferencedContainer = "container:Simplicare.xcodeproj">
             </BuildableReference>
          </BuildActionEntry>
       </BuildActionEntries>
@@ -33,9 +33,9 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "00E356ED1AD99517003FC87E"
-               BuildableName = "simplicaremobileTests.xctest"
-               BlueprintName = "simplicaremobileTests"
-               ReferencedContainer = "container:simplicaremobile.xcodeproj">
+               BuildableName = "SimplicareTests.xctest"
+               BlueprintName = "SimplicareTests"
+               ReferencedContainer = "container:Simplicare.xcodeproj">
             </BuildableReference>
          </TestableReference>
       </Testables>
@@ -55,9 +55,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "simplicaremobile.app"
-            BlueprintName = "simplicaremobile"
-            ReferencedContainer = "container:simplicaremobile.xcodeproj">
+            BuildableName = "Simplicare.app"
+            BlueprintName = "Simplicare"
+            ReferencedContainer = "container:Simplicare.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </LaunchAction>
@@ -72,9 +72,9 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "13B07F861A680F5B00A75B9A"
-            BuildableName = "simplicaremobile.app"
-            BlueprintName = "simplicaremobile"
-            ReferencedContainer = "container:simplicaremobile.xcodeproj">
+            BuildableName = "Simplicare.app"
+            BlueprintName = "Simplicare"
+            ReferencedContainer = "container:Simplicare.xcodeproj">
          </BuildableReference>
       </BuildableProductRunnable>
    </ProfileAction>

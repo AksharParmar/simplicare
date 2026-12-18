@@ -13,6 +13,7 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { cloudErrorMessage } from "../../../lib/api/cloud-errors";
 import { scanLabel } from "../../../lib/api/scan";
 import { scheduleMedReminder } from "../../../lib/notifications";
 import { useStore } from "../../../lib/store";
@@ -47,7 +48,8 @@ export default function ScanResultScreen() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(Boolean(uri));
-  const [scanFailed, setScanFailed] = useState(false);
+  // true = generic failure; a string = a specific reason to show the user.
+  const [scanFailed, setScanFailed] = useState<boolean | string>(false);
 
   const onChangeFreq = (f: Freq) => {
     setFreq(f);
@@ -60,13 +62,14 @@ export default function ScanResultScreen() {
     if (!uri) return;
     let cancelled = false;
     (async () => {
-      const parsed = await scanLabel(uri);
+      const result = await scanLabel(uri);
       if (cancelled) return;
-      if (!parsed) {
-        setScanFailed(true);
+      if ("error" in result) {
+        setScanFailed(result.error === "failed" ? true : cloudErrorMessage(result.error, "label scanning"));
         setScanning(false);
         return;
       }
+      const parsed = result.label;
       // Only fill fields the user hasn't already touched (the form is editable
       // while the scan runs, so we never clobber manual input).
       if (parsed.name) setName((prev) => (prev.trim() ? prev : parsed.name!));
@@ -144,7 +147,7 @@ export default function ScanResultScreen() {
             <View style={{ alignItems: "center", marginTop: 4, gap: 12 }}>
               {uri ? (
                 <View style={styles.preview}>
-                  <Image source={{ uri }} style={StyleSheet.absoluteFillObject} resizeMode="cover" />
+                  <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
                   <Pressable
                     onPress={() => router.back()}
                     hitSlop={8}
@@ -166,7 +169,9 @@ export default function ScanResultScreen() {
                     {scanFailed ? "Couldn't auto-read · enter manually" : "Scanned from label · review and edit"}
                   </Pill>
                   <Text style={styles.hint}>
-                    {scanFailed
+                    {typeof scanFailed === "string"
+                      ? `${scanFailed} You can type the details below.`
+                      : scanFailed
                       ? "We couldn't read this label automatically. Type the details below — the photo stays attached for reference."
                       : "We filled these in from your label. Double-check each field and fix anything that looks off."}
                   </Text>

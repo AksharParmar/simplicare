@@ -84,7 +84,7 @@ export default function QuickAdd() {
       {/* Scrim — tappable to close. Sits behind the card. */}
       <Pressable
         onPress={close}
-        style={[StyleSheet.absoluteFillObject, { backgroundColor: color.forestScrim }]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: color.forestScrim }]}
       />
 
       {/* Centered floating card. KAV lifts it above the keyboard. */}
