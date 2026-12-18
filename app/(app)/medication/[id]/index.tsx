@@ -1,9 +1,16 @@
 // Medication detail view.
 import dayjs from "dayjs";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useCallback, useEffect, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, {
+  FadeIn,
+  useAnimatedStyle,
+  useSharedValue,
+  withDelay,
+  withSpring,
+} from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Medication, toMedication } from "../../../../lib/api/medications";
 import { useStore } from "../../../../lib/store";
 import { LightBackground } from "../../../../src/components/layout/LightBackground";
@@ -11,31 +18,70 @@ import { NavHeader } from "../../../../src/components/layout/NavHeader";
 import { Icon } from "../../../../src/components/primitives/Icon";
 import { Pill } from "../../../../src/components/primitives/Pill";
 import { SectionLabel } from "../../../../src/components/primitives/SectionLabel";
+import { Skeleton } from "../../../../src/components/primitives/Skeleton";
+import { usePressScale } from "../../../../src/hooks/usePressScale";
+import { pressScale, spring } from "../../../../src/theme/motion";
 import { color, font } from "../../../../src/theme/tokens";
+import { haptic } from "../../../../src/utils/haptics";
 
 type DayMark = "taken" | "missed" | "future";
 
 const WEEK_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 
+const GRAPH_H = 56;
+
+// One bar: grows up from nothing on first show, a beat after its left
+// neighbour, and glides to a new height if the week's data changes.
+function Bar({ mark, index }: { mark: DayMark; index: number }) {
+  const target = mark === "taken" ? 1 : 0.42;
+  const h = useSharedValue(0);
+  useEffect(() => {
+    h.set(withDelay(index * 45, withSpring(target, spring.snappy)));
+  }, [target, index, h]);
+  const style = useAnimatedStyle(() => ({ height: Math.max(0, h.get()) * GRAPH_H }));
+  return (
+    <Animated.View
+      style={[
+        {
+          flex: 1,
+          borderRadius: 6,
+          backgroundColor:
+            mark === "taken"
+              ? color.teal
+              : mark === "missed"
+                ? "rgba(0,0,0,0.08)"
+                : "rgba(0,0,0,0.03)",
+        },
+        style,
+      ]}
+    />
+  );
+}
+
 function MiniGraph({ days }: { days: DayMark[] }) {
   return (
-    <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", height: 56 }}>
+    <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", height: GRAPH_H }}>
       {days.map((d, i) => (
-        <View
-          key={i}
-          style={{
-            flex: 1,
-            height: d === "taken" ? "100%" : "42%",
-            borderRadius: 6,
-            backgroundColor:
-              d === "taken"
-                ? color.teal
-                : d === "missed"
-                  ? "rgba(0,0,0,0.08)"
-                  : "rgba(0,0,0,0.03)",
-          }}
-        />
+        <Bar key={i} mark={d} index={i} />
       ))}
+    </View>
+  );
+}
+
+// Cold-load placeholder in the shape of the screen below.
+function DetailSkeleton() {
+  return (
+    <View style={{ paddingHorizontal: 24, paddingTop: 60, gap: 16 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <Skeleton width={52} height={52} radius={15} />
+        <Skeleton width="60%" height={34} radius={10} />
+      </View>
+      <View style={{ flexDirection: "row", gap: 10 }}>
+        <Skeleton width={80} height={30} radius={999} />
+        <Skeleton width={70} height={30} radius={999} />
+        <Skeleton width={90} height={30} radius={999} />
+      </View>
+      <Skeleton height={150} radius={22} style={{ marginTop: 6 }} />
     </View>
   );
 }
@@ -64,8 +110,11 @@ export default function MedicationDetail() {
   const params = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const store = useStore();
+  const insets = useSafeAreaInsets();
+  const editPress = usePressScale(pressScale.icon);
+  // Only the first (cold) load shows a placeholder; refreshes on focus (e.g.
+  // back from Edit) update the content in place instead of blanking it.
   const [med, setMed] = useState<Medication | null>(null);
-  const [loading, setLoading] = useState(true);
   const [week, setWeek] = useState<{ marks: DayMark[]; percent: number; todayIdx: number }>({
     marks: ["future", "future", "future", "future", "future", "future", "future"],
     percent: 0,
@@ -74,31 +123,26 @@ export default function MedicationDetail() {
 
   const load = useCallback(async () => {
     if (!params.id) return;
-    setLoading(true);
-    try {
-      const doc = await store.meds.get(params.id);
-      setMed(toMedication(doc, false));
-
-      const start = dayjs().startOf("week");
-      const from = start.format("YYYY-MM-DD");
-      const to = start.add(6, "day").format("YYYY-MM-DD");
-      const adh = await store.adherence.listForWindow(from, to);
-      const takenDates = new Set(
-        adh.filter((a) => a.taken && a.medId === params.id).map((a) => a.date)
-      );
-      setWeek(buildWeek(takenDates));
-    } finally {
-      setLoading(false);
-    }
+    const doc = await store.meds.get(params.id);
+    const start = dayjs().startOf("week");
+    const from = start.format("YYYY-MM-DD");
+    const to = start.add(6, "day").format("YYYY-MM-DD");
+    const adh = await store.adherence.listForWindow(from, to);
+    const takenDates = new Set(
+      adh.filter((a) => a.taken && a.medId === params.id).map((a) => a.date)
+    );
+    // Set together so the graph's first render already has this week's data.
+    setWeek(buildWeek(takenDates));
+    setMed(toMedication(doc, false));
   }, [params.id, store]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  if (loading || !med) {
+  if (!med) {
     return (
       <LightBackground>
-        <SafeAreaView style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={color.teal} />
+        <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
+          <DetailSkeleton />
         </SafeAreaView>
       </LightBackground>
     );
@@ -108,22 +152,38 @@ export default function MedicationDetail() {
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 110 }}
+          contentContainerStyle={{
+            paddingHorizontal: 24,
+            paddingTop: 8,
+            paddingBottom: insets.bottom + 32,
+          }}
           showsVerticalScrollIndicator={false}
         >
           <NavHeader
             onBack={() => router.back()}
             right={
-              <Pressable
-                onPress={() => router.push(`/(app)/medication/${med.id}/edit` as never)}
-                hitSlop={8}
-              >
-                <Icon name="Pencil" size={20} color={color.teal} />
-              </Pressable>
+              <Animated.View style={editPress.style}>
+                <Pressable
+                  onPress={() => {
+                    haptic.light();
+                    router.push(`/(app)/medication/${med.id}/edit` as never);
+                  }}
+                  onPressIn={editPress.onPressIn}
+                  onPressOut={editPress.onPressOut}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Edit medication"
+                >
+                  <Icon name="Pencil" size={20} color={color.teal} />
+                </Pressable>
+              </Animated.View>
             }
           />
 
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 8 }}>
+          <Animated.View
+            entering={FadeIn.duration(240)}
+            style={{ flexDirection: "row", alignItems: "center", gap: 14, marginTop: 8 }}
+          >
             <View
               style={{
                 width: 52,
@@ -147,7 +207,7 @@ export default function MedicationDetail() {
             >
               {med.name}
             </Text>
-          </View>
+          </Animated.View>
 
           <View style={{ flexDirection: "row", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
             <Pill>{med.dose}</Pill>

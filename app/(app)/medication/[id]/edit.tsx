@@ -1,8 +1,9 @@
 // Add / edit a medication.
-import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
-import { useCallback, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useEffect, useState } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Medication, toMedication } from "../../../../lib/api/medications";
 import { scheduleMedReminder } from "../../../../lib/notifications";
 import { useStore } from "../../../../lib/store";
@@ -14,15 +15,22 @@ import { NavHeader } from "../../../../src/components/layout/NavHeader";
 import { Button } from "../../../../src/components/primitives/Button";
 import { Field } from "../../../../src/components/primitives/Field";
 import { Icon } from "../../../../src/components/primitives/Icon";
+import { Skeleton } from "../../../../src/components/primitives/Skeleton";
 import { color, font } from "../../../../src/theme/tokens";
+import { haptic } from "../../../../src/utils/haptics";
 import { intervalDaysOf, nextOccurrenceISO, resizeTimesForFreq } from "../../../../src/utils/time";
+
+// Conditional fields fade in/out while the fields below glide to make room.
+const layout = LinearTransition.springify().damping(24).stiffness(260);
+const fieldIn = FadeIn.duration(200);
+const fieldOut = FadeOut.duration(120);
 
 export default function MedicationEdit() {
   const params = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const store = useStore();
+  const insets = useSafeAreaInsets();
 
-  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [med, setMed] = useState<Medication | null>(null);
   const [name, setName] = useState("");
@@ -39,13 +47,15 @@ export default function MedicationEdit() {
     setTimes((prev) => resizeTimesForFreq(prev, f));
   };
 
-  const load = useCallback(async () => {
+  // Fill the form once per medication. This used to re-run on every focus,
+  // which reset in-progress edits (e.g. after backing out of the delete
+  // prompt) and blanked the screen to a spinner each time.
+  useEffect(() => {
     if (!params.id) return;
-    setLoading(true);
-    try {
-      const doc = await store.meds.get(params.id);
+    let cancelled = false;
+    store.meds.get(params.id).then((doc) => {
+      if (cancelled) return;
       const m = toMedication(doc, false);
-      setMed(m);
       setName(m.name);
       setDose(m.dose);
       const f = freqValue(doc.frequency);
@@ -54,20 +64,25 @@ export default function MedicationEdit() {
       if (f === "everyX") setIntervalDays(intervalDaysOf(doc.frequency) ?? 2);
       setTimes(m.times);
       setNote(m.note ?? "");
-    } finally {
-      setLoading(false);
-    }
+      setMed(m);
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [params.id, store]);
 
-  useFocusEffect(useCallback(() => { load(); }, [load]));
+  const fail = (msg: string) => {
+    haptic.error();
+    setError(msg);
+  };
 
   const onSave = async () => {
     setError(null);
     if (!med) return;
-    if (!name.trim() || !dose.trim()) return setError("Name and dosage are required.");
-    if (freq === "custom" && !customFreq.trim()) return setError("Describe the frequency.");
+    if (!name.trim() || !dose.trim()) return fail("Name and dosage are required.");
+    if (freq === "custom" && !customFreq.trim()) return fail("Describe the frequency.");
     if (times.some((t) => nextOccurrenceISO(t) === null))
-      return setError("Please set a valid time for each dose.");
+      return fail("Please set a valid time for each dose.");
     const iso = nextOccurrenceISO(times[0])!;
 
     setSaving(true);
@@ -83,20 +98,36 @@ export default function MedicationEdit() {
         note: note.trim() || undefined,
       });
       await scheduleMedReminder(updated);
-      router.replace(`/(app)/medication/${med.id}` as never);
+      haptic.success();
+      // Pop back to the detail screen (it refreshes in place on focus).
+      // Replacing used to leave a second copy of the detail screen underneath.
+      if (router.canGoBack()) router.back();
+      else router.replace(`/(app)/medication/${med.id}` as never);
     } catch (e) {
       const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Failed to save.";
-      setError(msg);
+      fail(msg);
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading || !med) {
+  if (!med) {
     return (
       <LightBackground>
-        <SafeAreaView style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={color.teal} />
+        <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
+          <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
+            <NavHeader title="Edit medication" onBack={() => router.back()} />
+            <View style={{ gap: 16, marginTop: 8 }}>
+              {[0, 1].map((i) => (
+                <View key={i} style={{ gap: 7 }}>
+                  <Skeleton width={110} height={13} radius={6} />
+                  <Skeleton height={52} radius={14} />
+                </View>
+              ))}
+              <Skeleton height={44} radius={14} />
+              <Skeleton height={52} radius={14} />
+            </View>
+          </View>
         </SafeAreaView>
       </LightBackground>
     );
@@ -110,13 +141,17 @@ export default function MedicationEdit() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
-            contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 110 }}
+            contentContainerStyle={{
+              paddingHorizontal: 24,
+              paddingTop: 8,
+              paddingBottom: insets.bottom + 32,
+            }}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
             <NavHeader title="Edit medication" onBack={() => router.back()} />
 
-            <View style={{ gap: 16, marginTop: 8 }}>
+            <Animated.View entering={FadeIn.duration(220)} style={{ gap: 16, marginTop: 8 }}>
               <Field label="Medication name" value={name} onChangeText={setName} placeholder="e.g. Metformin" autoCapitalize="words" />
               <Field label="Dosage" value={dose} onChangeText={setDose} placeholder="e.g. 500 mg, 1 tablet" />
               <View>
@@ -126,46 +161,60 @@ export default function MedicationEdit() {
                 <FrequencyPicker value={freq} onChange={onChangeFreq} />
               </View>
               {freq === "custom" ? (
-                <Field
-                  label="Custom frequency"
-                  value={customFreq}
-                  onChangeText={setCustomFreq}
-                  placeholder="e.g. Every 8 hours"
-                />
+                <Animated.View entering={fieldIn} exiting={fieldOut} layout={layout}>
+                  <Field
+                    label="Custom frequency"
+                    value={customFreq}
+                    onChangeText={setCustomFreq}
+                    placeholder="e.g. Every 8 hours"
+                  />
+                </Animated.View>
               ) : null}
 
               {freq === "everyX" ? (
-                <IntervalDaysField value={intervalDays} onChange={setIntervalDays} />
+                <Animated.View entering={fieldIn} exiting={fieldOut} layout={layout}>
+                  <IntervalDaysField value={intervalDays} onChange={setIntervalDays} />
+                </Animated.View>
               ) : null}
 
-              <View>
+              <Animated.View layout={layout}>
                 <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
                   {times.length > 1 ? "Times" : "Time"}
                 </Text>
                 <DoseTimes freq={freq} times={times} onChange={setTimes} />
-              </View>
+              </Animated.View>
 
-              <Field label="Instructions (optional)" value={note} onChangeText={setNote} placeholder="Take with food, water…" multiline />
+              <Animated.View layout={layout}>
+                <Field label="Instructions (optional)" value={note} onChangeText={setNote} placeholder="Take with food, water…" multiline />
+              </Animated.View>
 
               {error ? (
-                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}>
+                <Animated.Text
+                  entering={fieldIn}
+                  layout={layout}
+                  style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}
+                >
                   {error}
-                </Text>
+                </Animated.Text>
               ) : null}
 
-              <Button onPress={onSave} loading={saving} style={{ marginTop: 8 }}>
-                Save changes
-              </Button>
+              <Animated.View layout={layout}>
+                <Button onPress={onSave} loading={saving} haptic={null} style={{ marginTop: 8 }}>
+                  Save changes
+                </Button>
+              </Animated.View>
 
-              <Button
-                variant="danger"
-                onPress={() => router.push(`/delete-medication?id=${med.id}&name=${encodeURIComponent(med.name)}` as never)}
-                leftIcon={<Icon name="Trash2" size={18} color={color.danger} />}
-                style={{ marginTop: 4 }}
-              >
-                Delete medication
-              </Button>
-            </View>
+              <Animated.View layout={layout}>
+                <Button
+                  variant="danger"
+                  onPress={() => router.push(`/delete-medication?id=${med.id}&name=${encodeURIComponent(med.name)}` as never)}
+                  leftIcon={<Icon name="Trash2" size={18} color={color.danger} />}
+                  style={{ marginTop: 4 }}
+                >
+                  Delete medication
+                </Button>
+              </Animated.View>
+            </Animated.View>
           </ScrollView>
         </KeyboardAvoidingView>
       </SafeAreaView>

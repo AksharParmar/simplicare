@@ -126,8 +126,9 @@ export default function ScanResultScreen() {
         note: note.trim() || undefined,
       });
       await scheduleMedReminder(created);
-      router.dismissAll();
-      router.replace("/(app)/home" as never);
+      // Pop back to the existing tabs (closing any modal and pushed screens on
+      // the way) rather than replacing, which could leave stale screens behind.
+      router.dismissTo("/(app)/home" as never);
     } catch (e) {
       const msg =
         e && typeof e === "object" && "message" in e

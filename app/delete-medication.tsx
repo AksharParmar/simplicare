@@ -32,8 +32,9 @@ export default function DeleteMedication() {
       await store.meds.remove(params.id);
       await cancelMedReminder(params.id);
       haptic.success();
-      router.dismissAll();
-      router.replace("/(app)/home" as never);
+      // Pop back to the existing tabs (closing any modal and pushed screens on
+      // the way) rather than replacing, which could leave stale screens behind.
+      router.dismissTo("/(app)/home" as never);
     } catch (e) {
       const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Failed to delete.";
       haptic.error();
