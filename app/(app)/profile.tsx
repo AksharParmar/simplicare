@@ -25,7 +25,11 @@ import { Icon } from "../../src/components/primitives/Icon";
 import { Pill } from "../../src/components/primitives/Pill";
 import { useProfilePhoto } from "../../src/hooks/useProfilePhoto";
 import { color, font } from "../../src/theme/tokens";
-import { resetAppIcon, setAlternateAppIcon } from "../../src/utils/app-icon";
+import {
+  ICON_CHANGE_DEFERRED,
+  resetAppIcon,
+  setAlternateAppIcon,
+} from "../../src/utils/app-icon";
 import {
   type AddAction,
   ADD_ACTION_LABELS,
@@ -66,9 +70,9 @@ export default function ProfileScreen() {
   useEffect(() => {
     getAppIcon().then((key) => {
       setIconKey(key);
-      // Android activity-alias switches can be undone when the activity is
-      // recreated (e.g. dev reloads) — re-apply the saved choice so the
-      // launcher converges. No-op when already in sync.
+      // Android activity-alias switches can be undone by a reinstall (e.g.
+      // dev builds) — re-queue the saved choice so the launcher converges.
+      // The swap is applied on background and skipped when already in sync.
       if (Platform.OS === "android") {
         (key === DEFAULT_ICON ? resetAppIcon() : setAlternateAppIcon(APP_ICON_ALIAS[key])).catch(
           () => {}
@@ -98,9 +102,10 @@ export default function ProfileScreen() {
     }
   };
 
-  // Persist the choice, then swap the real launcher icon (activity-alias on
-  // Android, alternate icon on iOS). Selecting the platform default resets to
-  // the manifest icon rather than enabling an alias.
+  // Persist the choice, then swap the real launcher icon (alternate icon on
+  // iOS; activity-alias on Android, deferred until the app is backgrounded —
+  // see app-icon.ts). Selecting the platform default resets to the manifest
+  // icon rather than enabling an alias.
   const onChangeIcon = async (key: AppIconKey) => {
     await savePrefIcon(key);
     setIconKey(key);
@@ -331,7 +336,9 @@ export default function ProfileScreen() {
             <SectionHeader>Appearance · App icon</SectionHeader>
             <AppIconPicker selected={iconKey} onSelect={onChangeIcon} />
             <Text style={styles.iconHint}>
-              Changes your app icon on the home screen. It may take a moment to update.
+              {ICON_CHANGE_DEFERRED
+                ? "Changes your app icon on the home screen. The new icon appears after you leave the app."
+                : "Changes your app icon on the home screen. It may take a moment to update."}
             </Text>
 
             {/* ACCOUNT */}
