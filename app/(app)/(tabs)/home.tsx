@@ -1,31 +1,58 @@
 // Home: today's doses + the 'This week' adherence strip.
 import dayjs from "dayjs";
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Image,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  type ScrollViewInstance,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../lib/auth-context";
 import { useStore } from "../../../lib/store";
 import { type Dose, expandDosesForDate, sortByTime, toMedication } from "../../../lib/api/medications";
 import { AdherenceStrip, type DayState } from "../../../src/components/feature/AdherenceStrip";
 import { MedRow } from "../../../src/components/feature/MedRow";
-import { NextDoseCard } from "../../../src/components/feature/NextDoseCard";
+import { AllDoneCard, NextDoseCard } from "../../../src/components/feature/NextDoseCard";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { SectionLabel } from "../../../src/components/primitives/SectionLabel";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
+import { usePressScale } from "../../../src/hooks/usePressScale";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
+import { pressScale } from "../../../src/theme/motion";
 import { color, font } from "../../../src/theme/tokens";
 import { type BucketKey, bucketIcon, greetingFor, todayLabel } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
+
+// Cards that come and go (next dose ↔ all done) cross-fade while the list
+// below glides instead of jumping.
+const glide = LinearTransition.springify().damping(24).stiffness(240);
+// First paint only: sections rise in, a beat apart.
+const rise = (i: number) => FadeInDown.duration(380).delay(i * 70);
 
 export default function HomeScreen() {
   const { user } = useAuth();
   const store = useStore();
   const router = useRouter();
   const [doses, setDoses] = useState<(Dose & { taken: boolean })[]>([]);
-  const [loading, setLoading] = useState(false);
+  // `loaded` gates the first paint (so the empty state never flashes before
+  // data arrives); `refreshing` is only for a user's pull, so background
+  // focus refreshes don't spin the pull-to-refresh indicator every time.
+  const [loaded, setLoaded] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  // Re-tapping the Home tab scrolls back to the top.
+  useScrollToTop(scrollRef);
+  const avatarPress = usePressScale(pressScale.icon);
   const [weekStates, setWeekStates] = useState<DayState[]>([
     "upcoming",
     "upcoming",
@@ -42,7 +69,6 @@ export default function HomeScreen() {
 
   const load = useCallback(async () => {
     if (!user) return;
-    setLoading(true);
     try {
       const [docs, todayAdherence] = await Promise.all([
         store.meds.list(),
@@ -62,9 +88,18 @@ export default function HomeScreen() {
 
       await loadWeek(allDoses.length);
     } finally {
-      setLoading(false);
+      setLoaded(true);
     }
   }, [user, store, todayYMD]);
+
+  const onPullRefresh = useCallback(async () => {
+    setRefreshing(true);
+    try {
+      await load();
+    } finally {
+      setRefreshing(false);
+    }
+  }, [load]);
 
   const loadWeek = async (doseCount: number) => {
     const from = dayjs().startOf("week").format("YYYY-MM-DD");
@@ -138,10 +173,11 @@ export default function HomeScreen() {
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
+          ref={scrollRef}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 110 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={loading} onRefresh={load} tintColor={color.teal} />
+            <RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} tintColor={color.teal} />
           }
         >
           <View
@@ -154,28 +190,34 @@ export default function HomeScreen() {
             }}
           >
             <Wordmark size={20} />
-            <Pressable
-              onPress={() => router.push("/(app)/profile" as never)}
-              hitSlop={6}
-              style={{
-                width: 38,
-                height: 38,
-                borderRadius: 19,
-                backgroundColor: color.pale,
-                alignItems: "center",
-                justifyContent: "center",
-                overflow: "hidden",
-              }}
-            >
-              {photoUri ? (
-                <Image source={{ uri: photoUri }} style={{ width: 38, height: 38 }} />
-              ) : (
-                <Icon name="User" size={18} color={color.forest} />
-              )}
-            </Pressable>
+            <Animated.View style={avatarPress.style}>
+              <Pressable
+                onPress={() => router.push("/(app)/profile" as never)}
+                onPressIn={avatarPress.onPressIn}
+                onPressOut={avatarPress.onPressOut}
+                hitSlop={6}
+                accessibilityRole="button"
+                accessibilityLabel="Your profile"
+                style={{
+                  width: 38,
+                  height: 38,
+                  borderRadius: 19,
+                  backgroundColor: color.pale,
+                  alignItems: "center",
+                  justifyContent: "center",
+                  overflow: "hidden",
+                }}
+              >
+                {photoUri ? (
+                  <Image source={{ uri: photoUri }} style={{ width: 38, height: 38 }} />
+                ) : (
+                  <Icon name="User" size={18} color={color.forest} />
+                )}
+              </Pressable>
+            </Animated.View>
           </View>
 
-          <View>
+          <Animated.View entering={rise(0)}>
             <Text
               style={{
                 fontFamily: font.serif,
@@ -195,29 +237,68 @@ export default function HomeScreen() {
                 marginTop: 8,
               }}
             >
-              {todayLabel()} · {totalTaken} of {doses.length} taken
+              {loaded
+                ? `${todayLabel()} · ${totalTaken} of ${doses.length} taken`
+                : todayLabel()}
             </Text>
-          </View>
+          </Animated.View>
 
-          <AdherenceStrip
-            percent={percent}
-            streakDays={streak}
-            weekStates={weekStates}
-            onPress={() => router.push("/(app)/calendar" as never)}
-          />
+          {/* Nothing below renders until the first load lands, so the empty
+              state can't flash on launch and the sections rise in together. */}
+          {!loaded ? null : (
+            <>
+              {doses.length > 0 || streak > 0 ? (
+                <Animated.View entering={rise(1)} layout={glide}>
+                  <AdherenceStrip
+                    percent={percent}
+                    streakDays={streak}
+                    weekStates={weekStates}
+                    onPress={() => router.push("/(app)/calendar" as never)}
+                  />
+                </Animated.View>
+              ) : null}
 
-          {next ? (
-            <NextDoseCard name={next.med.name} dose={next.med.dose} time={next.timeLabel} />
-          ) : null}
+              {next ? (
+                <Animated.View
+                  key={next.key}
+                  entering={FadeIn.duration(260)}
+                  exiting={FadeOut.duration(160)}
+                  layout={glide}
+                >
+                  <NextDoseCard
+                    name={next.med.name}
+                    dose={next.med.dose}
+                    time={next.timeLabel}
+                    onOpen={() => router.push(`/(app)/medication/${next.med.id}` as never)}
+                    onTake={() => onToggle(next)}
+                  />
+                </Animated.View>
+              ) : doses.length > 0 ? (
+                <Animated.View
+                  key="all-done"
+                  entering={FadeInDown.duration(320)}
+                  exiting={FadeOut.duration(160)}
+                  layout={glide}
+                >
+                  <AllDoneCard count={doses.length} />
+                </Animated.View>
+              ) : null}
+            </>
+          )}
 
-          {doses.length === 0 ? (
-            <EmptyState />
+          {!loaded ? null : doses.length === 0 ? (
+            <Animated.View entering={rise(1)}>
+              <EmptyState
+                onAdd={() => router.push("/quick-add" as never)}
+                onScan={() => router.push("/(app)/scan" as never)}
+              />
+            </Animated.View>
           ) : (
-            GROUPS.map((g) => {
+            GROUPS.map((g, gi) => {
               const items = doses.filter((d) => d.group === g);
               if (!items.length) return null;
               return (
-                <View key={g}>
+                <Animated.View key={g} entering={rise(gi + 2)} layout={glide}>
                   <SectionLabel
                     leftIcon={<Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />}
                     style={{ paddingTop: 20 }}
@@ -238,7 +319,7 @@ export default function HomeScreen() {
                       />
                     ))}
                   </View>
-                </View>
+                </Animated.View>
               );
             })
           )}
@@ -248,9 +329,22 @@ export default function HomeScreen() {
   );
 }
 
-function EmptyState() {
+function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }) {
   return (
-    <View style={{ alignItems: "center", paddingTop: 64, paddingHorizontal: 16 }}>
+    <View style={{ alignItems: "center", paddingTop: 56, paddingHorizontal: 16 }}>
+      <View
+        style={{
+          width: 72,
+          height: 72,
+          borderRadius: 36,
+          backgroundColor: color.pale,
+          alignItems: "center",
+          justifyContent: "center",
+          marginBottom: 18,
+        }}
+      >
+        <Icon name="Pill" size={30} color={color.teal} strokeWidth={1.8} />
+      </View>
       <Text
         style={{
           fontFamily: font.serif,
@@ -269,18 +363,29 @@ function EmptyState() {
           color: color.gray,
           textAlign: "center",
           marginTop: 12,
-          maxWidth: 270,
+          maxWidth: 280,
           lineHeight: 22,
         }}
       >
-        Tap the{" "}
-        <Text style={{ fontFamily: font.medium, color: color.teal }}>+</Text>
-        {" "}button below to add your first medication — we&apos;ll remind you when it&apos;s time.
+        Add your first medication and we&apos;ll remind you when it&apos;s time.
       </Text>
-      <View style={{ marginTop: 26, alignItems: "center", gap: 2 }}>
-        <Icon name="ChevronDown" size={26} color={color.teal} strokeWidth={2} />
-        <Icon name="ChevronDown" size={26} color="rgba(45,156,130,0.4)" strokeWidth={2} />
-      </View>
+      <Button
+        onPress={onAdd}
+        leftIcon={<Icon name="Plus" size={18} color="#fff" />}
+        style={{ marginTop: 24, minWidth: 240 }}
+        fullWidth={false}
+      >
+        Add medication
+      </Button>
+      <Button
+        variant="ghost"
+        onPress={onScan}
+        leftIcon={<Icon name="Camera" size={18} color={color.teal} />}
+        style={{ marginTop: 10, minWidth: 240 }}
+        fullWidth={false}
+      >
+        Scan a label
+      </Button>
     </View>
   );
 }
