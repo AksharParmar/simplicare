@@ -3,15 +3,15 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { ID } from "react-native-appwrite";
 import { CHAT_FUNCTION_ID, account, functions } from "./appwrite";
+import { clearChatHistory } from "./chat-history";
 import { migrateLocalToCloud, type MigrationResult } from "./migration";
-import { rescheduleAllReminders } from "./notifications";
+import { cancelAllReminders } from "./notifications";
 import { clearLocalProfilePhoto } from "./photo-service";
-import { createCloudStore } from "./store/cloud";
 import { storage } from "../src/utils/storage";
 
 export type AppUser =
   | { kind: "local"; id: "local"; name: string }
-  | { kind: "cloud"; id: string; name: string; email: string };
+  | { kind: "cloud"; id: string; name: string; email: string; emailVerified: boolean };
 
 type AuthMode = "local" | "cloud";
 
@@ -34,6 +34,12 @@ type AuthContextType = {
   sendEmailVerification: (redirectUrl: string) => Promise<string | null>;
   updateLocalName: (name: string) => Promise<void>;
 };
+
+// Appwrite account -> AppUser. emailVerified gates the AI features (the
+// functions enforce it server-side too).
+function cloudUser(me: { $id: string; name: string; email: string; emailVerification: boolean }): AppUser {
+  return { kind: "cloud", id: me.$id, name: me.name, email: me.email, emailVerified: me.emailVerification };
+}
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -59,7 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } else if (mode === "cloud") {
         try {
           const me = await account.get();
-          setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+          setUser(cloudUser(me));
         } catch {
           await storage.set<AuthMode | null>(KEY_AUTH_MODE, null);
           setUser(null);
@@ -69,7 +75,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         try {
           const me = await account.get();
           await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
-          setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+          setUser(cloudUser(me));
         } catch {
           setUser(null);
         }
@@ -87,7 +93,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const me = await account.get();
-      setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+      setUser(cloudUser(me));
     } catch {
       setUser(null);
     }
@@ -96,7 +102,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp: AuthContextType["signUp"] = async ({ email, password, name }) => {
     try {
       const e = email.trim().toLowerCase();
-      const p = password.trim();
+      // Passwords are used exactly as typed — never trimmed.
+      const p = password;
       const n = name.trim();
       await account.create(ID.unique(), e, p, n || undefined);
       await account.createEmailPasswordSession(e, p);
@@ -104,21 +111,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       // If the user was in local mode before signing up, move their data over
       // before flipping the mode flag. Failures here don't block sign-up — we
-      // log and surface partial-migration state to the caller.
+      // log and surface partial-migration state to the caller. Reminders for
+      // the migrated meds are rescheduled by ReminderSync once the user is set.
       let migration: MigrationResult | null = null;
       try {
         migration = await migrateLocalToCloud(me.$id);
-        if (migration && migration.medsMigrated > 0) {
-          const cloudStore = createCloudStore(me.$id);
-          const newMeds = await cloudStore.meds.list();
-          await rescheduleAllReminders(newMeds);
-        }
       } catch (err) {
         if (__DEV__) console.warn("[auth] migration step failed", err);
       }
 
       await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
-      setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+      setUser(cloudUser(me));
       return { error: null, migration };
     } catch (err) {
       return { error: readMessage(err, "An error occurred during sign up.") };
@@ -128,11 +131,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn: AuthContextType["signIn"] = async (email, password) => {
     try {
       const e = email.trim().toLowerCase();
-      const p = password.trim();
-      await account.createEmailPasswordSession(e, p);
+      try {
+        await account.createEmailPasswordSession(e, password);
+      } catch (err) {
+        // Older builds trimmed passwords at sign-up, so an account created
+        // with surrounding spaces stored the trimmed form. Retry with it.
+        if (password === password.trim()) throw err;
+        await account.createEmailPasswordSession(e, password.trim());
+      }
       await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
       const me = await account.get();
-      setUser({ kind: "cloud", id: me.$id, name: me.name, email: me.email });
+      setUser(cloudUser(me));
       return null;
     } catch (err) {
       return readMessage(err, "An error occurred during sign in.");
@@ -156,7 +165,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     const wasLocal = user?.kind === "local";
+    // Scheduled reminders carry med names — don't leave them firing on the
+    // device once nobody is signed in. They're rescheduled on next sign-in.
+    await cancelAllReminders();
     if (user?.kind === "cloud") {
+      await clearChatHistory(user.id);
       try {
         await account.deleteSession("current");
       } catch {
@@ -197,6 +210,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     // The user record is gone, so every session is already invalid — just
     // clear local state. deleteSession would 401; don't bother.
+    await cancelAllReminders();
+    await clearChatHistory(user.id);
     await storage.set<AuthMode | null>(KEY_AUTH_MODE, null);
     setUser(null);
     return null;

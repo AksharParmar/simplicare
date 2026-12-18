@@ -1,10 +1,13 @@
+import dayjs from "dayjs";
 import * as Notifications from "expo-notifications";
 import { Platform } from "react-native";
 import { storage } from "../src/utils/storage";
+import { intervalDaysOf } from "../src/utils/time";
 import type { RawMed } from "./store/types";
 
 const NOTIF_MAP_KEY = "notif-ids";
 const PREF_KEY = "prefs.notifications";
+const SHOW_NAMES_KEY = "prefs.notifications.show-names";
 const BETA_NOTICE_ID_KEY = "beta-notice-id";
 const BETA_NOTICE_CHANNEL = "updates";
 
@@ -54,6 +57,16 @@ export async function setRemindersEnabled(enabled: boolean): Promise<void> {
   await storage.set<boolean>(PREF_KEY, enabled);
 }
 
+// Reminders show on the lock screen, so by default they don't say which
+// medication is due. Users can opt in to names (Reminders settings).
+export async function isShowMedNamesEnabled(): Promise<boolean> {
+  return storage.get<boolean>(SHOW_NAMES_KEY, false);
+}
+
+export async function setShowMedNames(show: boolean): Promise<void> {
+  await storage.set<boolean>(SHOW_NAMES_KEY, show);
+}
+
 function parseHHmm(hhmm: string): { hour: number; minute: number } | null {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(hhmm)) return null;
   const [h, m] = hhmm.split(":").map(Number);
@@ -68,8 +81,37 @@ async function writeMap(next: NotifMap): Promise<void> {
   await storage.set(NOTIF_MAP_KEY, next);
 }
 
+// Interval meds ("every N days") can't use a repeating trigger, so they get
+// one-shot reminders for upcoming active days instead. These are capped (iOS
+// keeps at most 64 pending notifications per app) and topped up whenever
+// reminders are resynced — on sign-in and when the app comes to the foreground.
+const INTERVAL_HORIZON_DAYS = 30;
+const INTERVAL_MAX_PER_MED = 10;
+
+// Upcoming dose datetimes for an interval med, anchored (day 0) on the med's
+// creation date — the same rule `isActiveOn` uses for Home and the calendar.
+function upcomingIntervalDoses(
+  intervalDays: number,
+  createdAt: string,
+  times: { hour: number; minute: number }[]
+): Date[] {
+  const now = dayjs();
+  const anchor = dayjs(createdAt).startOf("day");
+  const out: Date[] = [];
+  for (let i = 0; i <= INTERVAL_HORIZON_DAYS; i++) {
+    const day = now.startOf("day").add(i, "day");
+    const diff = day.diff(anchor, "day");
+    if (diff < 0 || diff % intervalDays !== 0) continue;
+    for (const t of times) {
+      const at = day.hour(t.hour).minute(t.minute).second(0).millisecond(0);
+      if (at.isAfter(now)) out.push(at.toDate());
+    }
+  }
+  return out.sort((a, b) => a.getTime() - b.getTime()).slice(0, INTERVAL_MAX_PER_MED);
+}
+
 export async function scheduleMedReminder(
-  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify">
+  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt">
 ): Promise<string[] | null> {
   if (med.notify === false) {
     await cancelMedReminder(med.id);
@@ -89,23 +131,29 @@ export async function scheduleMedReminder(
   const { status } = await Notifications.getPermissionsAsync();
   if (status !== "granted") return null;
 
+  const showNames = await isShowMedNamesEnabled();
+  const content: Notifications.NotificationContentInput = {
+    title: "Time for your medication",
+    body: showNames ? `${med.name} · ${med.dosage}` : "Open SimpliCare to see which dose is due.",
+    data: { medId: med.id },
+    sound: "default",
+  };
+  const intervalDays = intervalDaysOf(med.frequency);
+  const triggers: Notifications.SchedulableNotificationTriggerInput[] = intervalDays
+    ? upcomingIntervalDoses(intervalDays, med.createdAt, parsed).map((date) => ({
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date,
+      }))
+    : parsed.map((t) => ({
+        type: Notifications.SchedulableTriggerInputTypes.DAILY,
+        hour: t.hour,
+        minute: t.minute,
+      }));
+
   try {
     const ids: string[] = [];
-    for (const t of parsed) {
-      const id = await Notifications.scheduleNotificationAsync({
-        content: {
-          title: "Time for your medication",
-          body: `${med.name} · ${med.dosage}`,
-          data: { medId: med.id },
-          sound: "default",
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DAILY,
-          hour: t.hour,
-          minute: t.minute,
-        },
-      });
-      ids.push(id);
+    for (const trigger of triggers) {
+      ids.push(await Notifications.scheduleNotificationAsync({ content, trigger }));
     }
 
     const map = await readMap();
@@ -219,6 +267,8 @@ export async function ensureAndroidChannel(): Promise<void> {
     importance: Notifications.AndroidImportance.HIGH,
     sound: "default",
     vibrationPattern: [0, 250, 250, 250],
+    // Respect the system "hide sensitive content on lock screen" setting.
+    lockscreenVisibility: Notifications.AndroidNotificationVisibility.PRIVATE,
   });
   // Lower-importance channel for app/beta updates so users can mute these
   // separately from their medication reminders.

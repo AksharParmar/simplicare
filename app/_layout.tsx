@@ -1,15 +1,22 @@
 // Root layout: providers, fonts, notification setup, and NavGate (session-based routing).
+// react-native-appwrite needs the URL polyfill loaded before any SDK code runs.
+import "react-native-url-polyfill/auto";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
-import { useEffect } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { useEffect, useRef } from "react";
+import { ActivityIndicator, AppState, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { AuthProvider, useAuth } from "../lib/auth-context";
-import { configureNotificationHandler, ensureAndroidChannel, scheduleBetaNotice } from "../lib/notifications";
-import { StoreProvider } from "../lib/store";
+import {
+  configureNotificationHandler,
+  ensureAndroidChannel,
+  rescheduleAllReminders,
+  scheduleBetaNotice,
+} from "../lib/notifications";
+import { StoreProvider, useMaybeStore } from "../lib/store";
 import { useAppFonts } from "../src/theme/fonts";
 import { color } from "../src/theme/tokens";
 
@@ -19,6 +26,42 @@ ensureAndroidChannel();
 
 const queryClient = new QueryClient();
 
+// Foreground resyncs are throttled; account changes always resync.
+const RESYNC_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
+
+// Keeps scheduled reminders in step with the signed-in account's meds: on
+// sign-in / app launch (a fresh install or new device has none scheduled), and
+// on foreground so interval meds' one-shot reminders get topped up.
+function ReminderSync() {
+  const store = useMaybeStore();
+  const lastSync = useRef(0);
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (!store) return;
+    const sync = async (force: boolean) => {
+      if (inFlight.current) return;
+      if (!force && Date.now() - lastSync.current < RESYNC_MIN_INTERVAL_MS) return;
+      inFlight.current = true;
+      try {
+        await rescheduleAllReminders(await store.meds.list());
+        lastSync.current = Date.now();
+      } catch (err) {
+        if (__DEV__) console.warn("[reminders] resync failed", err);
+      } finally {
+        inFlight.current = false;
+      }
+    };
+    sync(true);
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") sync(false);
+    });
+    return () => sub.remove();
+  }, [store]);
+
+  return null;
+}
+
 function NavGate() {
   const { user, isLoadingUser } = useAuth();
   const segments = useSegments();
@@ -26,14 +69,16 @@ function NavGate() {
 
   useEffect(() => {
     if (isLoadingUser) return;
-    const inAuth = segments[0] === "(auth)";
+    // Typed routes narrow `segments` per route; read it as plain strings here.
+    const [first, second] = segments as string[];
+    const inAuth = first === "(auth)";
     // Screens a signed-in user is still allowed to see inside (auth):
     // the recovery deep link, and the post-signup confirmation.
     const authExempt =
       inAuth &&
-      (segments[1] === "reset-password" ||
-        segments[1] === "onboarding-complete" ||
-        segments[1] === "verify-email");
+      (second === "reset-password" ||
+        second === "onboarding-complete" ||
+        second === "verify-email");
     if (!user && !inAuth) {
       router.replace("/(auth)/splash" as never);
     } else if (user?.kind === "cloud" && inAuth && !authExempt) {
@@ -89,6 +134,7 @@ export default function RootLayout() {
           <AuthProvider>
             <StoreProvider>
               <NavGate />
+              <ReminderSync />
               <StatusBar style="auto" />
             </StoreProvider>
           </AuthProvider>

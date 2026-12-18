@@ -87,6 +87,27 @@ function userPerms(userId: string) {
   ];
 }
 
+// Appwrite returns 25 documents per list call unless told otherwise, so every
+// "list all of X" read pages through with a cursor until a short page comes back.
+const PAGE_SIZE = 100;
+const MAX_PAGES = 50;
+
+async function listAll<T extends Models.Document>(collectionId: string, queries: string[]): Promise<T[]> {
+  const out: T[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const res = await database.listDocuments<T>(config.db, collectionId, [
+      ...queries,
+      Query.limit(PAGE_SIZE),
+      ...(cursor ? [Query.cursorAfter(cursor)] : []),
+    ]);
+    out.push(...res.documents);
+    if (res.documents.length < PAGE_SIZE) break;
+    cursor = res.documents[res.documents.length - 1].$id;
+  }
+  return out;
+}
+
 // Server-shape (Appwrite document attributes).
 export type MedicationDoc = Models.Document & {
   userId: string;
@@ -112,19 +133,22 @@ export const medsApi = {
     times?: string[];
     note?: string;
     notify?: boolean;
+    // Only set when migrating an existing med, so interval meds keep their
+    // original cycle anchor. New meds use the current time.
+    createdAt?: string;
   }): Promise<MedicationDoc> {
     assertAppwriteReady();
     if (!config.db || !config.col.meds) {
       throw new Error("Missing meds collection — set EXPO_PUBLIC_APPWRITE_DB_ID and EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID.");
     }
-    const payload: Record<string, unknown> = {
+    const payload: Omit<MedicationDoc, keyof Models.Document> = {
       userId: input.userId,
       name: input.name,
       dosage: input.dosage,
       frequency: input.frequency,
       timeOfDayISO: input.timeOfDayISO,
       timeHHmm: input.timeHHmm,
-      createdAt: new Date().toISOString(),
+      createdAt: input.createdAt ?? new Date().toISOString(),
     };
     if (input.times !== undefined) payload.times = input.times;
     if (input.note !== undefined) payload.note = input.note;
@@ -152,11 +176,10 @@ export const medsApi = {
   async listMine(userId: string): Promise<MedicationDoc[]> {
     assertAppwriteReady();
     if (!config.db || !config.col.meds) return [];
-    const res = await database.listDocuments<MedicationDoc>(config.db, config.col.meds, [
+    return listAll<MedicationDoc>(config.col.meds, [
       Query.equal("userId", userId),
       Query.orderDesc("$createdAt"),
     ]);
-    return res.documents;
   },
 
   async get(id: string): Promise<MedicationDoc> {
@@ -189,11 +212,10 @@ const adherenceConfigured = () => Boolean(config.db && config.col.adherence);
 export const adherenceApi = {
   async listForDate(userId: string, date: string): Promise<AdherenceDoc[]> {
     if (!adherenceConfigured()) return [];
-    const res = await database.listDocuments<AdherenceDoc>(config.db, config.col.adherence, [
+    return listAll<AdherenceDoc>(config.col.adherence, [
       Query.equal("userId", userId),
       Query.equal("date", date),
     ]);
-    return res.documents;
   },
 
   async setTaken(input: {
@@ -212,7 +234,7 @@ export const adherenceApi = {
       Query.limit(1),
     ]);
     const takenAtISO = input.taken ? new Date().toISOString() : undefined;
-    const data: Record<string, unknown> = {
+    const data: Omit<AdherenceDoc, keyof Models.Document> = {
       userId: input.userId,
       medId: input.medId,
       date: input.date,
@@ -239,13 +261,11 @@ export const adherenceApi = {
 
   async listForWindow(userId: string, fromDate: string, toDate: string): Promise<AdherenceDoc[]> {
     if (!adherenceConfigured()) return [];
-    const res = await database.listDocuments<AdherenceDoc>(config.db, config.col.adherence, [
+    return listAll<AdherenceDoc>(config.col.adherence, [
       Query.equal("userId", userId),
       Query.greaterThanEqual("date", fromDate),
       Query.lessThanEqual("date", toDate),
-      Query.limit(200),
     ]);
-    return res.documents;
   },
 };
 

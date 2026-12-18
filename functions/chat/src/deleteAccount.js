@@ -14,6 +14,7 @@
 // MEDS_COLLECTION_ID, ADHERENCE_COLLECTION_ID, PHOTOS_BUCKET_ID (optional).
 
 import { Client, Databases, Query, Storage, Users } from "node-appwrite";
+import { purgeRateLimitDocs } from "./rateLimit.js";
 
 const DB_ID = process.env.DB_ID || process.env.RL_DB_ID || "";
 const MEDS_COL = process.env.MEDS_COLLECTION_ID || "";
@@ -86,6 +87,9 @@ export async function handleDeleteAccount({ req, res, log, error, userId }) {
     // retryable account rather than orphaned PHI with no owner.
     deleted.meds = await purgeCollection(db, MEDS_COL, userId, error);
     deleted.adherence = await purgeCollection(db, ADHERENCE_COL, userId, error);
+
+    // Limiter counters carry the userId; drop them too (best-effort).
+    await purgeRateLimitDocs(req, userId).catch((e) => error(`rate-limit cleanup failed: ${e?.message ?? e}`));
 
     // 3. The user record last — this also invalidates all sessions.
     await users.delete(userId);

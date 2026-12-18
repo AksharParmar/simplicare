@@ -7,6 +7,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../lib/auth-context";
 import { CloudGate } from "../../../src/components/feature/CloudGate";
+import { VerifyEmailGate } from "../../../src/components/feature/VerifyEmailGate";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { NavHeader } from "../../../src/components/layout/NavHeader";
 import { Button } from "../../../src/components/primitives/Button";
@@ -57,7 +58,7 @@ function Corner({ pos }: { pos: "tl" | "tr" | "bl" | "br" }) {
 
 export default function ScanScreen() {
   const router = useRouter();
-  const { isLocal } = useAuth();
+  const { user, isLocal } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
   const [capturing, setCapturing] = useState(false);
@@ -79,8 +80,7 @@ export default function ScanScreen() {
   };
 
   const onUpload = async () => {
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) return;
+    // System photo picker — no library permission needed.
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       quality: 0.85,
@@ -103,6 +103,20 @@ export default function ScanScreen() {
             feature="the scanner"
             description="Label scanning is a cloud feature. Create a free account to snap a prescription label and auto-fill the medication."
           />
+        </SafeAreaView>
+      </LightBackground>
+    );
+  }
+
+  // Signed in but unverified — the scan function rejects these accounts.
+  if (user?.kind === "cloud" && !user.emailVerified) {
+    return (
+      <LightBackground>
+        <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
+          <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
+            <NavHeader title="Scan a label" onBack={() => router.back()} />
+          </View>
+          <VerifyEmailGate tone="light" feature="the scanner" />
         </SafeAreaView>
       </LightBackground>
     );

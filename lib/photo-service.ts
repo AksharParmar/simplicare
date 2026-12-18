@@ -1,4 +1,6 @@
+import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as FileSystem from "expo-file-system/legacy";
+import { Platform } from "react-native";
 import { ID, Permission, Role } from "react-native-appwrite";
 import { storage as kv } from "../src/utils/storage";
 import { account, config, storage as awStorage } from "./appwrite";
@@ -7,8 +9,22 @@ import type { AppUser } from "./auth-context";
 const LOCAL_PHOTO_KEY = "prefs.profile-photo";
 const LOCAL_PHOTO_FILENAME = "profile-photo-local.jpg";
 const PHOTO_PREF_KEY = "photoFileId";
+// Uploaded photos are re-encoded to this size. Re-encoding also drops EXIF
+// metadata (GPS location, device info) the original camera file carries.
+const PHOTO_MAX_PX = 512;
+// Set once an older, publicly readable photo has been made owner-only.
+const privatizedKey = (fileId: string) => `photo-private:${fileId}`;
 
 type Prefs = { photoFileId?: string };
+
+// Downscale + re-encode to a small JPEG. Returns the new file's URI.
+async function normalizePhoto(srcUri: string): Promise<string> {
+  const rendered = await ImageManipulator.manipulate(srcUri)
+    .resize({ width: PHOTO_MAX_PX })
+    .renderAsync();
+  const out = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.8 });
+  return out.uri;
+}
 
 // ---------- Local mode ----------
 
@@ -19,7 +35,7 @@ async function persistLocal(srcUri: string): Promise<string> {
   } catch {
     /* ignore */
   }
-  await FileSystem.copyAsync({ from: srcUri, to: dest });
+  await FileSystem.copyAsync({ from: await normalizePhoto(srcUri), to: dest });
   return dest;
 }
 
@@ -45,14 +61,6 @@ async function getFileSize(uri: string): Promise<number> {
     /* ignore */
   }
   return 0;
-}
-
-function guessMime(uri: string): string {
-  const lower = uri.toLowerCase();
-  if (lower.endsWith(".png")) return "image/png";
-  if (lower.endsWith(".heic") || lower.endsWith(".heif")) return "image/heic";
-  if (lower.endsWith(".webp")) return "image/webp";
-  return "image/jpeg";
 }
 
 async function deleteCloudFile(fileId: string): Promise<void> {
@@ -81,11 +89,63 @@ async function setCloudPhotoPref(fileId: string | null): Promise<void> {
   await account.updatePrefs(next);
 }
 
-function buildPhotoUrl(fileId: string): string {
-  // getFileView returns a URL object on newer SDKs and a string on older.
-  // Coerce to string and let the Image component fetch it.
-  const v = awStorage.getFileView(config.buckets.photos, fileId);
-  return typeof v === "string" ? v : (v as { href?: string; toString(): string }).href ?? v.toString();
+// Cloud photos are owner-only, so they can't be shown via a plain URL. The SDK
+// downloads the bytes with the user's session; we hand the Image component a
+// local copy (native) or a blob URL (web).
+const cachedPhotoPath = (fileId: string) =>
+  `${FileSystem.cacheDirectory ?? ""}profile-photo-${fileId}.jpg`;
+
+function toBase64(buf: ArrayBuffer): string {
+  const bytes = new Uint8Array(buf);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x2000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x2000));
+  }
+  return btoa(bin);
+}
+
+async function fetchCloudPhoto(fileId: string): Promise<string | null> {
+  if (Platform.OS !== "web") {
+    const path = cachedPhotoPath(fileId);
+    const info = await FileSystem.getInfoAsync(path).catch(() => null);
+    if (info?.exists) return path;
+    const buf = await awStorage.getFileView({ bucketId: config.buckets.photos, fileId });
+    await FileSystem.writeAsStringAsync(path, toBase64(buf), {
+      encoding: FileSystem.EncodingType.Base64,
+    });
+    return path;
+  }
+  const buf = await awStorage.getFileView({ bucketId: config.buckets.photos, fileId });
+  return URL.createObjectURL(new Blob([buf], { type: "image/jpeg" }));
+}
+
+async function dropCachedPhoto(fileId: string): Promise<void> {
+  if (Platform.OS === "web") return;
+  await FileSystem.deleteAsync(cachedPhotoPath(fileId), { idempotent: true }).catch(() => {});
+}
+
+// Photos uploaded before the privacy fix were readable by anyone with the
+// link. Tighten them to owner-only the first time we load them.
+async function ensurePrivate(fileId: string, userId: string): Promise<void> {
+  if (await kv.get<boolean>(privatizedKey(fileId), false)) return;
+  try {
+    await awStorage.updateFile({
+      bucketId: config.buckets.photos,
+      fileId,
+      permissions: ownerPerms(userId),
+    });
+    await kv.set<boolean>(privatizedKey(fileId), true);
+  } catch {
+    /* retried on next load */
+  }
+}
+
+function ownerPerms(userId: string): string[] {
+  return [
+    Permission.read(Role.user(userId)),
+    Permission.update(Role.user(userId)),
+    Permission.delete(Role.user(userId)),
+  ];
 }
 
 // ---------- Public API ----------
@@ -97,7 +157,12 @@ export async function loadProfilePhoto(user: AppUser): Promise<string | null> {
   if (!config.buckets.photos) return null;
   const fileId = await readCloudPhotoPrefs();
   if (!fileId) return null;
-  return buildPhotoUrl(fileId);
+  await ensurePrivate(fileId, user.id);
+  try {
+    return await fetchCloudPhoto(fileId);
+  } catch {
+    return null;
+  }
 }
 
 export async function setProfilePhoto(
@@ -126,6 +191,7 @@ export async function setProfilePhoto(
   const previousFileId = await readCloudPhotoPrefs();
   if (previousFileId) {
     await deleteCloudFile(previousFileId);
+    await dropCachedPhoto(previousFileId);
   }
 
   if (srcUri === null) {
@@ -133,11 +199,12 @@ export async function setProfilePhoto(
     return null;
   }
 
-  const size = await getFileSize(srcUri);
+  const normalized = await normalizePhoto(srcUri);
+  const size = await getFileSize(normalized);
   const fileInput = {
-    uri: srcUri,
+    uri: normalized,
     name: `photo-${Date.now()}.jpg`,
-    type: guessMime(srcUri),
+    type: "image/jpeg",
     size,
   };
 
@@ -145,12 +212,9 @@ export async function setProfilePhoto(
     config.buckets.photos,
     ID.unique(),
     fileInput as unknown as Parameters<typeof awStorage.createFile>[2],
-    [
-      Permission.read(Role.any()),
-      Permission.update(Role.user(user.id)),
-      Permission.delete(Role.user(user.id)),
-    ]
+    ownerPerms(user.id)
   );
+  await kv.set<boolean>(privatizedKey(created.$id), true);
   await setCloudPhotoPref(created.$id);
-  return buildPhotoUrl(created.$id);
+  return fetchCloudPhoto(created.$id);
 }

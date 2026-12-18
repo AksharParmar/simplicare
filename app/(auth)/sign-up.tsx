@@ -11,11 +11,10 @@ import { Button } from "../../src/components/primitives/Button";
 import { Field } from "../../src/components/primitives/Field";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { color, font } from "../../src/theme/tokens";
+import { passwordError } from "../../src/utils/password";
 
 // Basic RFC-ish email shape check — catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-// Strong-enough password: 8+ chars with at least one letter and one number.
-const isStrongPassword = (p: string) => p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
 
 export default function SignUpScreen() {
   const router = useRouter();
@@ -33,8 +32,8 @@ export default function SignUpScreen() {
     const e = email.trim();
     if (!name.trim()) return setError("Please enter your name.");
     if (!EMAIL_RE.test(e)) return setError("Please enter a valid email address.");
-    if (!isStrongPassword(password))
-      return setError("Password must be at least 8 characters and include a letter and a number.");
+    const pwErr = passwordError(password);
+    if (pwErr) return setError(pwErr);
     if (password !== confirm) return setError("Passwords don't match.");
 
     setSubmitting(true);

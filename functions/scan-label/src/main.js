@@ -10,7 +10,7 @@
 //
 // Env vars required: ANTHROPIC_API_KEY
 
-import { checkRateLimit } from "./rateLimit.js";
+import { checkRateLimit, isEmailVerified } from "./rateLimit.js";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const MODEL = "claude-sonnet-4-6";
@@ -19,6 +19,8 @@ const MODEL = "claude-sonnet-4-6";
 // resizes/compresses before sending; this rejects hand-crafted oversized
 // requests that would otherwise run up Claude vision cost.
 const MAX_IMAGE_B64 = 2_000_000;
+const MAX_TEXT = 200; // cap on any string field the model returns
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 // The shape we always return, so the client can prefill defensively.
 const EMPTY = {
@@ -77,23 +79,31 @@ function extractJson(text) {
   }
 }
 
+// Model output is untrusted: keep only short strings and well-formed times.
+function str(v) {
+  if (typeof v !== "string") return null;
+  const s = v.trim().slice(0, MAX_TEXT);
+  return s || null;
+}
+
 function coerce(parsed) {
   if (!parsed || typeof parsed !== "object") return { ...EMPTY };
-  const out = { ...EMPTY };
-  for (const key of Object.keys(EMPTY)) {
-    const v = parsed[key];
-    out[key] = v === undefined || v === "" ? null : v;
-  }
+  const out = {
+    ...EMPTY,
+    name: str(parsed.name),
+    dosage: str(parsed.dosage),
+    frequency: str(parsed.frequency),
+    customFrequency: str(parsed.customFrequency),
+    timeHHmm: str(parsed.timeHHmm),
+    note: str(parsed.note),
+  };
   const allowed = ["once", "twice", "thrice", "custom"];
   if (out.frequency && !allowed.includes(out.frequency)) out.frequency = "custom";
+  if (out.timeHHmm && !HHMM.test(out.timeHHmm)) out.timeHHmm = null;
   // times must be an array of valid HH:mm strings, else null.
-  if (Array.isArray(out.times)) {
-    const valid = out.times.filter(
-      (t) => typeof t === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(t)
-    );
+  if (Array.isArray(parsed.times)) {
+    const valid = parsed.times.slice(0, 12).filter((t) => typeof t === "string" && HHMM.test(t));
     out.times = valid.length ? valid : null;
-  } else {
-    out.times = null;
   }
   return out;
 }
@@ -109,24 +119,39 @@ export default async ({ req, res, log, error }) => {
   if (!imageBase64 || typeof imageBase64 !== "string") {
     return res.json({ ...EMPTY, _error: "missing_image" }, 400);
   }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(imageBase64)) {
+    return res.json({ ...EMPTY, _error: "bad_image" }, 400);
+  }
   if (imageBase64.length > MAX_IMAGE_B64) {
     return res.json({ ...EMPTY, _error: "image_too_large" }, 413);
   }
 
-  // Rate limit / token budget FIRST — before the API-key guard or any work, so
-  // abuse is capped even if the server is momentarily misconfigured.
-  const gate = await checkRateLimit(req, "scan-label", userId, log).catch((e) => {
-    error(`rate limit check threw: ${e?.message ?? e}`);
-    return { ok: true, degraded: true };
-  });
-  if (!gate.ok) {
-    return res.json({ ...EMPTY, _error: "rate_limited", reason: gate.reason, retryAfter: gate.retryAfter }, 429);
+  // Only verified accounts may spend Claude tokens (see chat/src/main.js).
+  try {
+    if (!(await isEmailVerified(req, userId))) {
+      return res.json({ ...EMPTY, _error: "email_unverified" }, 403);
+    }
+  } catch (e) {
+    error(`verification lookup failed: ${e?.message ?? e}`);
+    return res.json({ ...EMPTY, _error: "unavailable" }, 503);
   }
 
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) {
     error("ANTHROPIC_API_KEY is not set on the function.");
     return res.json({ ...EMPTY, _error: "server_misconfigured" }, 500);
+  }
+
+  // Rate limit / token budget. Fails closed if the limiter store is down.
+  const gate = await checkRateLimit(req, "scan-label", userId, log).catch((e) => {
+    error(`rate limit check threw: ${e?.message ?? e}`);
+    return { ok: false, status: 503, reason: "limiter_unavailable", retryAfter: 30 };
+  });
+  if (!gate.ok) {
+    return res.json(
+      { ...EMPTY, _error: "rate_limited", reason: gate.reason, retryAfter: gate.retryAfter },
+      gate.status ?? 429
+    );
   }
 
   try {
@@ -157,7 +182,7 @@ export default async ({ req, res, log, error }) => {
 
     if (!r.ok) {
       const detail = await r.text();
-      error(`Anthropic API ${r.status}: ${detail}`);
+      error(`Anthropic API ${r.status}: ${detail.slice(0, 500)}`);
       return res.json({ ...EMPTY, _error: "vision_failed" }, 502);
     }
 
@@ -165,11 +190,16 @@ export default async ({ req, res, log, error }) => {
     const text = data?.content?.[0]?.text ?? "";
     const used = (data?.usage?.input_tokens ?? 0) + (data?.usage?.output_tokens ?? 0);
     if (gate.commitTokens) await gate.commitTokens(used);
-    log(`Model returned: ${text.slice(0, 300)} (tokens: ${used})`);
     const parsed = coerce(extractJson(text));
+    // Don't log label contents (medication names are health data) — only
+    // which fields came back.
+    const found = Object.keys(parsed).filter((k) => parsed[k] !== null);
+    log(`scan ok: fields=[${found.join(",")}] tokens=${used}`);
     return res.json(parsed, 200);
   } catch (e) {
     error(`scan-label crashed: ${e?.message ?? e}`);
     return res.json({ ...EMPTY, _error: "exception" }, 500);
+  } finally {
+    await gate.release?.();
   }
 };

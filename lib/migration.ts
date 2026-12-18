@@ -1,4 +1,5 @@
 import { storage } from "../src/utils/storage";
+import { medsApi } from "./appwrite";
 import { createCloudStore } from "./store/cloud";
 import { createLocalStore } from "./store/local";
 
@@ -13,10 +14,14 @@ export type MigrationResult = {
 };
 
 /**
- * Reads everything from the local store, writes it into the cloud store under
- * the given userId, then clears the local namespace. Safe to call when the
- * local store is empty (returns early). Returns null when there was nothing
- * to migrate.
+ * Copies everything from the local store into the cloud under the given
+ * userId. Safe to call when the local store is empty (returns null).
+ *
+ * Each med is copied with its dose times, original creation date (the anchor
+ * for "every N days" schedules) and its per-dose adherence history. A med is
+ * removed from the local store only after it was copied, so a failure partway
+ * (e.g. a network drop) leaves the remaining meds on the device instead of
+ * losing them; `partial` is true in that case.
  */
 export async function migrateLocalToCloud(cloudUserId: string): Promise<MigrationResult | null> {
   const localMedsRaw = await storage.get<unknown>(LOCAL_MEDS_KEY, []);
@@ -26,53 +31,62 @@ export async function migrateLocalToCloud(cloudUserId: string): Promise<Migratio
   const cloudStore = createCloudStore(cloudUserId);
 
   const localMeds = await localStore.meds.list();
+  // Use a window wide enough to capture all dated adherence the local store has.
+  const allAdherence = await localStore.adherence.listForWindow("0000-01-01", "9999-12-31");
   let medsMigrated = 0;
+  let adherenceMigrated = 0;
   let partial = false;
-  const idMap: Record<string, string> = {};
 
   for (const m of localMeds) {
+    let newMedId: string;
     try {
-      const created = await cloudStore.meds.create({
+      const created = await medsApi.create({
+        userId: cloudUserId,
         name: m.name,
         dosage: m.dosage,
         frequency: m.frequency,
         timeHHmm: m.timeHHmm,
+        times: m.times,
         timeOfDayISO: m.timeOfDayISO,
         note: m.note,
         notify: m.notify,
+        createdAt: m.createdAt,
       });
-      idMap[m.id] = created.id;
+      newMedId = created.$id;
       medsMigrated++;
     } catch (err) {
+      // Leave this med (and its history) in local storage.
       partial = true;
       if (__DEV__) console.warn("[migration] med failed", m.name, err);
+      continue;
     }
+
+    for (const a of allAdherence) {
+      if (a.medId !== m.id) continue;
+      const write = () =>
+        cloudStore.adherence.setTaken({ medId: newMedId, date: a.date, time: a.time, taken: a.taken });
+      try {
+        // One retry: the med is already in the cloud, so a dropped record
+        // can't be recovered by re-running the migration later.
+        await write().catch(write);
+        if (a.taken) adherenceMigrated++;
+      } catch (err) {
+        partial = true;
+        if (__DEV__) console.warn("[migration] adherence failed", a.medId, a.date, err);
+      }
+    }
+
+    // The med now lives in the cloud; drop it (and its adherence) locally.
+    await localStore.meds.remove(m.id);
   }
 
-  // Use a window wide enough to capture all dated adherence the local store has.
-  const allAdherence = await localStore.adherence.listForWindow("0000-01-01", "9999-12-31");
-  let adherenceMigrated = 0;
-  for (const a of allAdherence) {
-    const newMedId = idMap[a.medId];
-    if (!newMedId) continue;
-    try {
-      await cloudStore.adherence.setTaken({
-        medId: newMedId,
-        date: a.date,
-        taken: a.taken,
-      });
-      if (a.taken) adherenceMigrated++;
-    } catch (err) {
-      partial = true;
-      if (__DEV__) console.warn("[migration] adherence failed", a.medId, a.date, err);
-    }
+  // Keep the guest name while anything is still stored locally, so the
+  // leftover meds still belong to the same guest profile.
+  if (!partial) {
+    await storage.set(LOCAL_MEDS_KEY, []);
+    await storage.set(LOCAL_ADHERENCE_KEY, {});
+    await storage.set(LOCAL_USER_NAME_KEY, "");
   }
-
-  // Clear local namespace whether the migration was fully clean or partial;
-  // user is now in cloud mode and the cloud is the source of truth.
-  await storage.set(LOCAL_MEDS_KEY, []);
-  await storage.set(LOCAL_ADHERENCE_KEY, {});
-  await storage.set(LOCAL_USER_NAME_KEY, "");
 
   return { medsMigrated, adherenceMigrated, partial };
 }

@@ -1,4 +1,5 @@
 import { CHAT_FUNCTION_ID, functions } from "../appwrite";
+import { classifyCloudError, type CloudFnError } from "./cloud-errors";
 import type { Medication } from "./medications";
 
 export type ChatRole = "user" | "assistant";
@@ -14,22 +15,30 @@ function medsPayload(meds: Medication[]) {
   }));
 }
 
+export type ChatResult = { reply: string } | { error: CloudFnError };
+
 /**
- * Send the conversation to the `chat` Appwrite Function and return the reply.
- * Returns null on any failure so the UI can show a friendly fallback.
+ * Send the conversation to the `chat` Appwrite Function. Never throws: returns
+ * the reply, or why it failed so the UI can show a matching message.
  */
-export async function sendChat(messages: ChatMessage[], meds: Medication[]): Promise<string | null> {
+export async function sendChat(messages: ChatMessage[], meds: Medication[]): Promise<ChatResult> {
   try {
     const execution = await functions.createExecution(
       CHAT_FUNCTION_ID,
       JSON.stringify({ messages, meds: medsPayload(meds) }),
       false // synchronous
     );
-    if (execution.responseStatusCode >= 400 || !execution.responseBody) return null;
-    const parsed = JSON.parse(execution.responseBody) as { reply?: string; _error?: string };
-    if (parsed._error || !parsed.reply) return null;
-    return parsed.reply;
+    let parsed: { reply?: string; _error?: string; reason?: string } = {};
+    try {
+      parsed = JSON.parse(execution.responseBody || "{}");
+    } catch {
+      /* non-JSON body: treated as a failure below */
+    }
+    if (execution.responseStatusCode >= 400 || parsed._error || !parsed.reply) {
+      return { error: classifyCloudError(execution.responseStatusCode, parsed) };
+    }
+    return { reply: parsed.reply };
   } catch {
-    return null;
+    return { error: "failed" };
   }
 }

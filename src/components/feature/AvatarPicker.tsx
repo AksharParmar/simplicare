@@ -33,14 +33,8 @@ export function AvatarPicker({ uri, onChange, size = 96 }: Props) {
         {
           text: "Choose from library",
           onPress: async () => {
-            const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-            if (!perm.granted) {
-              Alert.alert(
-                "Permission needed",
-                "Allow Simplicare to access your photo library to set a profile photo."
-              );
-              return;
-            }
+            // The system photo picker (iOS PHPicker / Android photo picker)
+            // needs no library permission, so we don't ask for one.
             const res = await ImagePicker.launchImageLibraryAsync({
               mediaTypes: ["images"],
               allowsEditing: true,

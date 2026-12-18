@@ -1,5 +1,6 @@
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import { SCAN_FUNCTION_ID, functions } from "../appwrite";
+import { classifyCloudError, type CloudFnError } from "./cloud-errors";
 
 // Mirrors the JSON returned by the `scan-label` Appwrite Function. Every field
 // may be null — the function returns nulls (not errors) for anything it can't
@@ -16,12 +17,15 @@ export type ParsedLabel = {
   note: string | null;
 };
 
+export type ScanResult = { label: ParsedLabel } | { error: CloudFnError };
+
 /**
- * Read a prescription label photo and return structured fields, or null if the
- * scan couldn't run (offline, function error, unparseable response). A null
- * return is the signal to fall back to manual entry — never throws to the UI.
+ * Read a prescription label photo and return structured fields, or why the
+ * scan couldn't run (offline, unverified email, rate limit, function error,
+ * unparseable response). Any error is the signal to fall back to manual
+ * entry — never throws to the UI.
  */
-export async function scanLabel(uri: string): Promise<ParsedLabel | null> {
+export async function scanLabel(uri: string): Promise<ScanResult> {
   try {
     // Resize + compress before sending: a raw camera JPEG is multi-MB, which is
     // slow to upload and can exceed the execution payload limit. ~1000px wide at
@@ -32,7 +36,7 @@ export async function scanLabel(uri: string): Promise<ParsedLabel | null> {
       compress: 0.6,
       base64: true,
     });
-    if (!image.base64) return null;
+    if (!image.base64) return { error: "failed" };
 
     const execution = await functions.createExecution(
       SCAN_FUNCTION_ID,
@@ -40,13 +44,18 @@ export async function scanLabel(uri: string): Promise<ParsedLabel | null> {
       false // synchronous — we want the result inline
     );
 
-    if (execution.responseStatusCode >= 400 || !execution.responseBody) return null;
-
-    const parsed = JSON.parse(execution.responseBody) as ParsedLabel & { _error?: string };
-    if (parsed._error) return null;
-    return parsed;
+    let parsed: ParsedLabel & { _error?: string; reason?: string };
+    try {
+      parsed = JSON.parse(execution.responseBody || "{}");
+    } catch {
+      return { error: "failed" };
+    }
+    if (execution.responseStatusCode >= 400 || parsed._error) {
+      return { error: classifyCloudError(execution.responseStatusCode, parsed) };
+    }
+    return { label: parsed };
   } catch {
-    // Network failure, manipulator failure, bad JSON — all collapse to "manual".
-    return null;
+    // Network failure, manipulator failure — all collapse to "manual".
+    return { error: "failed" };
   }
 }
