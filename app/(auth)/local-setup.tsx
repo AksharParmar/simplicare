@@ -5,18 +5,21 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { requestPermissions } from "../../lib/notifications";
+import { FocusPicker } from "../../src/components/feature/FocusPicker";
 import { LegalFooter } from "../../src/components/feature/LegalFooter";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
 import { Field } from "../../src/components/primitives/Field";
 import { color, font } from "../../src/theme/tokens";
+import { DEFAULT_FOCUS, type Focus, setFocus } from "../../src/utils/profile-prefs";
 
 export default function LocalSetupScreen() {
   const router = useRouter();
   const { useLocal } = useAuth();
   const [name, setName] = useState("");
   const [continuing, setContinuing] = useState(false);
+  const [focus, setFocusChoice] = useState<Focus>(DEFAULT_FOCUS);
 
   const onContinue = async () => {
     if (continuing || !name.trim()) return;
@@ -25,6 +28,7 @@ export default function LocalSetupScreen() {
       // Ask for notifications while we're still on this screen (more contextual
       // than after we land on Home).
       await requestPermissions();
+      await setFocus(focus);
       // useLocal is a context method (enters local/guest mode), not a React hook.
       // eslint-disable-next-line react-hooks/rules-of-hooks
       await useLocal(name);
@@ -63,7 +67,7 @@ export default function LocalSetupScreen() {
                   marginTop: 12,
                 }}
               >
-                Your medications stay on this device. You can sync to the cloud anytime from the You tab.
+                Everything stays on this device. You can sync to the cloud anytime from the You tab.
               </Text>
 
               <View style={{ marginTop: 30 }}>
@@ -80,6 +84,19 @@ export default function LocalSetupScreen() {
                   onSubmitEditing={onContinue}
                 />
               </View>
+
+              <Text
+                style={{
+                  fontFamily: font.regular,
+                  fontSize: 13,
+                  color: color.whiteAlpha.a60,
+                  marginTop: 26,
+                  marginBottom: 10,
+                }}
+              >
+                What will you track?
+              </Text>
+              <FocusPicker glass value={focus} onChange={setFocusChoice} />
             </View>
 
             <View style={{ gap: 12 }}>

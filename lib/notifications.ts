@@ -111,7 +111,7 @@ function upcomingIntervalDoses(
 }
 
 export async function scheduleMedReminder(
-  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt">
+  med: Pick<RawMed, "id" | "name" | "dosage" | "timeHHmm" | "times" | "notify" | "frequency" | "createdAt" | "kind">
 ): Promise<string[] | null> {
   if (med.notify === false) {
     await cancelMedReminder(med.id);
@@ -132,9 +132,16 @@ export async function scheduleMedReminder(
   if (status !== "granted") return null;
 
   const showNames = await isShowMedNamesEnabled();
+  const supplement = med.kind === "supplement";
   const content: Notifications.NotificationContentInput = {
-    title: "Time for your medication",
-    body: showNames ? `${med.name} · ${med.dosage}` : "Open SimpliCare to see which dose is due.",
+    title: supplement ? "Time for your supplements" : "Time for your medication",
+    body: showNames
+      ? med.dosage
+        ? `${med.name} · ${med.dosage}`
+        : med.name
+      : supplement
+        ? "A quick check-in for today's routine."
+        : "Open SimpliCare to see which dose is due.",
     data: { medId: med.id },
     sound: "default",
   };

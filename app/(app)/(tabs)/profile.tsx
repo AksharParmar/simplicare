@@ -26,6 +26,7 @@ import { GlassCard } from "../../../src/components/primitives/GlassCard";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
+import { useFocusPref } from "../../../src/hooks/useFocusPref";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { color, font } from "../../../src/theme/tokens";
 import {
@@ -44,6 +45,7 @@ import {
   DEFAULT_CALENDAR_STYLE,
   DEFAULT_ICON,
   defaultAddAction,
+  FOCUS_LABELS,
   getAppIcon,
   getCalendarStyle,
   getSavedAddAction,
@@ -56,6 +58,7 @@ import {
 export default function ProfileScreen() {
   const { user, isLocal, refreshUser, signOut, updateLocalName } = useAuth();
   const router = useRouter();
+  const focus = useFocusPref();
 
   const [displayName, setDisplayName] = useState(user?.name ?? "");
   const [editingName, setEditingName] = useState(false);
@@ -307,6 +310,12 @@ export default function ProfileScreen() {
             {/* CARE */}
             <SectionHeader>Care</SectionHeader>
             <SettingsGroup>
+              <SettingRow
+                icon={focus === "supplements" ? "Leaf" : "Pill"}
+                label="What you track"
+                rightText={FOCUS_LABELS[focus]}
+                onPress={() => router.push("/(app)/tracking" as never)}
+              />
               <SettingRow
                 icon="Bell"
                 label="Reminders"

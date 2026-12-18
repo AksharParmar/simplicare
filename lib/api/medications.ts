@@ -1,5 +1,5 @@
 import dayjs, { type Dayjs } from "dayjs";
-import type { RawAdherence, RawMed } from "../store/types";
+import type { ItemKind, RawAdherence, RawMed } from "../store/types";
 import { bucketForHHmm, type BucketKey, formatHHmmTo12h, intervalDaysOf } from "../../src/utils/time";
 
 // UI-facing shape used by screens.
@@ -19,6 +19,7 @@ export type Medication = {
   taken: boolean;
   note?: string;
   notify: boolean;
+  kind: ItemKind;
   createdAt: string;
 };
 
@@ -41,6 +42,7 @@ export function toMedication(raw: RawMed, taken: boolean): Medication {
     taken,
     note: raw.note,
     notify: raw.notify ?? true,
+    kind: raw.kind ?? "medication",
     createdAt: raw.createdAt,
   };
 }

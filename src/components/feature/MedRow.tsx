@@ -3,6 +3,8 @@ import { color, font } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Check } from "../primitives/Check";
 import { Icon } from "../primitives/Icon";
+import type { ItemKind } from "../../utils/item-kind";
+import { KindBadge } from "./KindBadge";
 
 type Props = {
   name: string;
@@ -10,11 +12,13 @@ type Props = {
   dose: string;
   taken: boolean;
   first?: boolean;
+  // Set when the list mixes medications and supplements.
+  kind?: ItemKind;
   onToggle: () => void;
   onOpen?: () => void;
 };
 
-export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }: Props) {
+export function MedRow({ name, timeLabel, dose, taken, first, kind, onToggle, onOpen }: Props) {
   return (
     <View
       style={{
@@ -45,7 +49,7 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
         onPress={onOpen}
         disabled={!onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`${name}, ${timeLabel}, ${dose}${taken ? ", taken" : ""}`}
+        accessibilityLabel={`${name}, ${timeLabel}${dose ? `, ${dose}` : ""}${taken ? ", taken" : ""}`}
         accessibilityHint={onOpen ? "Opens medication details" : undefined}
         style={{ flex: 1, flexDirection: "column", gap: 2 }}
       >
@@ -60,10 +64,14 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
         >
           {name}
         </Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>
-          {timeLabel} · {dose}
-          {taken ? " · Taken" : ""}
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }} numberOfLines={1}>
+            {timeLabel}
+            {dose ? ` · ${dose}` : ""}
+            {taken ? " · Taken" : ""}
+          </Text>
+          {kind ? <KindBadge kind={kind} /> : null}
+        </View>
       </Pressable>
       {onOpen ? (
         <Pressable

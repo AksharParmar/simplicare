@@ -36,10 +36,13 @@ import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { SectionLabel } from "../../../src/components/primitives/SectionLabel";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
+import { useFocusPref } from "../../../src/hooks/useFocusPref";
 import { usePressScale } from "../../../src/hooks/usePressScale";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { pressScale } from "../../../src/theme/motion";
 import { color, font } from "../../../src/theme/tokens";
+import { haptic } from "../../../src/utils/haptics";
+import { focusCopy } from "../../../src/utils/item-kind";
 import { type BucketKey, bucketIcon, greetingFor, todayLabel } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
@@ -87,6 +90,8 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const store = useStore();
   const router = useRouter();
+  const focus = useFocusPref();
+  const copy = focusCopy(focus);
   const [doses, setDoses] = useState<(Dose & { taken: boolean })[]>([]);
   // `loaded` gates the first paint (so the empty state never flashes before
   // data arrives); `refreshing` is only for a user's pull, so background
@@ -197,6 +202,27 @@ export default function HomeScreen() {
     }
   };
 
+  // Several supplements at one time of day can be checked off together.
+  const onMarkAll = async (group: (Dose & { taken: boolean })[]) => {
+    if (!user) return;
+    const keys = new Set(group.map((d) => d.key));
+    haptic.success();
+    setDoses((prev) => prev.map((d) => (keys.has(d.key) ? { ...d, taken: true } : d)));
+    try {
+      for (const d of group) {
+        await store.adherence.setTaken({ medId: d.med.id, date: todayYMD, time: d.timeHHmm, taken: true });
+      }
+    } catch {
+      load();
+    }
+  };
+
+  // Labels only earn their space when the day mixes both kinds.
+  const mixed = useMemo(
+    () => doses.some((d) => d.med.kind === "supplement") && doses.some((d) => d.med.kind === "medication"),
+    [doses]
+  );
+
   const percent = useMemo(() => {
     if (!doses.length) return 0;
     return Math.round((totalTaken / doses.length) * 100);
@@ -301,6 +327,7 @@ export default function HomeScreen() {
                     dose={next.med.dose}
                     time={next.timeLabel}
                     overdue={next.timeHHmm < nowHHmm}
+                    gentle={next.med.kind === "supplement"}
                     onOpen={() => router.push(`/(app)/medication/${next.med.id}` as never)}
                     onTake={() => onToggle(next)}
                   />
@@ -316,6 +343,9 @@ export default function HomeScreen() {
           {!loaded ? null : doses.length === 0 ? (
             <Animated.View entering={rise(1)}>
               <EmptyState
+                title={copy.emptyTitle}
+                body={copy.emptyBody}
+                addLabel={copy.addCta}
                 onAdd={() => router.push("/quick-add" as never)}
                 onScan={() => router.push("/(app)/scan" as never)}
               />
@@ -324,14 +354,31 @@ export default function HomeScreen() {
             GROUPS.map((g, gi) => {
               const items = doses.filter((d) => d.group === g);
               if (!items.length) return null;
+              // Medications lead each time of day; supplements follow.
+              if (mixed) items.sort((a, b) => (a.med.kind === b.med.kind ? 0 : a.med.kind === "medication" ? -1 : 1));
+              const openSupps = items.filter((d) => d.med.kind === "supplement" && !d.taken);
               return (
                 <Animated.View key={g} entering={rise(gi + 2)}>
-                  <SectionLabel
-                    leftIcon={<Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />}
-                    style={{ paddingTop: 20 }}
-                  >
-                    {g}
-                  </SectionLabel>
+                  <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                    <SectionLabel
+                      leftIcon={<Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />}
+                      style={{ paddingTop: 20 }}
+                    >
+                      {g}
+                    </SectionLabel>
+                    {openSupps.length > 1 ? (
+                      <Pressable
+                        onPress={() => onMarkAll(openSupps)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Mark all ${openSupps.length} ${g.toLowerCase()} supplements taken`}
+                        style={styles.markAll}
+                      >
+                        <Icon name="Check" size={12} color={color.honey} strokeWidth={2.4} />
+                        <Text style={styles.markAllText}>Mark all {openSupps.length}</Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                   <View style={[styles.card, { paddingHorizontal: 16 }]}>
                     {items.map((d, i) => (
                       <MedRow
@@ -341,6 +388,7 @@ export default function HomeScreen() {
                         dose={d.med.dose}
                         taken={d.taken}
                         first={i === 0}
+                        kind={mixed ? d.med.kind : undefined}
                         onToggle={() => onToggle(d)}
                         onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
                       />
@@ -356,7 +404,19 @@ export default function HomeScreen() {
   );
 }
 
-function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }) {
+function EmptyState({
+  title,
+  body,
+  addLabel,
+  onAdd,
+  onScan,
+}: {
+  title: string;
+  body: string;
+  addLabel: string;
+  onAdd: () => void;
+  onScan: () => void;
+}) {
   return (
     <View style={{ alignItems: "center", paddingTop: 56, paddingHorizontal: 16 }}>
       <View
@@ -381,7 +441,7 @@ function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }
           lineHeight: 36,
         }}
       >
-        Nothing scheduled{"\n"}yet.
+        {title}
       </Text>
       <Text
         style={{
@@ -394,7 +454,7 @@ function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }
           lineHeight: 22,
         }}
       >
-        Add your first medication and we&apos;ll remind you when it&apos;s time.
+        {body}
       </Text>
       <Button
         onPress={onAdd}
@@ -402,7 +462,7 @@ function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }
         style={{ marginTop: 24, minWidth: 240 }}
         fullWidth={false}
       >
-        Add medication
+        {addLabel}
       </Button>
       <Button
         variant="ghost"
@@ -418,6 +478,17 @@ function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }
 }
 
 const styles = StyleSheet.create({
+  markAll: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: color.honeyPale,
+  },
+  markAllText: { fontFamily: font.medium, fontSize: 12, color: color.honey },
   card: {
     backgroundColor: color.surface,
     borderWidth: 1,

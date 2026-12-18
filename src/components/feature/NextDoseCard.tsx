@@ -15,16 +15,19 @@ type Props = {
   time: string;
   // The dose's time today has already passed — shown as a quiet "overdue" note.
   overdue?: boolean;
+  // Supplements: a passed time reads as "earlier today" in grey, never red.
+  gentle?: boolean;
   // Tapping the card body opens the medication.
   onOpen?: () => void;
   // Marks this dose taken straight from the hero card.
   onTake?: () => void;
 };
 
-export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Props) {
+export function NextDoseCard({ name, dose, time, overdue, gentle, onOpen, onTake }: Props) {
   const press = usePressScale(pressScale.card);
   // Softened danger tone: enough to notice, not an alarm.
-  const timeColor = overdue ? color.danger : color.teal;
+  const lateColor = gentle ? color.gray : color.danger;
+  const timeColor = overdue ? lateColor : gentle ? color.honey : color.teal;
   return (
     <Animated.View style={[{ marginTop: 20 }, press.style]}>
       <Pressable
@@ -33,7 +36,7 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
         onPressOut={press.onPressOut}
         disabled={!onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`Next dose: ${name}, ${dose}, at ${time}${overdue ? ", overdue" : ""}`}
+        accessibilityLabel={`Next: ${name}${dose ? `, ${dose}` : ""}, at ${time}${overdue ? (gentle ? ", earlier today" : ", overdue") : ""}`}
         accessibilityHint={onOpen ? "Opens medication details" : undefined}
       >
         <GlassCard
@@ -47,7 +50,7 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
           }}
         >
           <View style={{ flex: 1 }}>
-            <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>Next dose</SectionLabel>
+            <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>{gentle ? "Up next" : "Next dose"}</SectionLabel>
             <Text
               style={{
                 fontFamily: font.serif,
@@ -60,20 +63,24 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
               {name}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-              <Text
-                style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }}
-                numberOfLines={1}
-              >
-                {dose}
-              </Text>
-              <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>·</Text>
+              {dose ? (
+                <>
+                  <Text
+                    style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }}
+                    numberOfLines={1}
+                  >
+                    {dose}
+                  </Text>
+                  <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>·</Text>
+                </>
+              ) : null}
               <Icon name="Clock" size={13} color={timeColor} strokeWidth={1.8} />
               <Text style={{ fontFamily: font.medium, fontSize: 13, color: timeColor, opacity: overdue ? 0.85 : 1 }}>
                 {time}
               </Text>
               {overdue ? (
-                <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.danger, opacity: 0.75 }}>
-                  · overdue
+                <Text style={{ fontFamily: font.regular, fontSize: 12, color: lateColor, opacity: 0.75 }}>
+                  {gentle ? "· earlier today" : "· overdue"}
                 </Text>
               ) : null}
             </View>
@@ -92,7 +99,9 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
               style={{ alignItems: "center", gap: 4 }}
             >
               <Check done={false} size={40} />
-              <Text style={{ fontFamily: font.medium, fontSize: 11, color: color.teal }}>Take</Text>
+              <Text style={{ fontFamily: font.medium, fontSize: 11, color: gentle ? color.honey : color.teal }}>
+                {gentle ? "Done" : "Take"}
+              </Text>
             </Pressable>
           ) : null}
         </GlassCard>

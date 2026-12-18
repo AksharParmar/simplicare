@@ -1,4 +1,7 @@
 // Shared types for the Store abstraction (Store, RawMed, RawAdherence, CreateMedInput).
+
+// What an entry is. Absent on records saved before the split; read as "medication".
+export type ItemKind = "medication" | "supplement";
 export type CreateMedInput = {
   name: string;
   dosage: string;
@@ -10,6 +13,7 @@ export type CreateMedInput = {
   timeOfDayISO: string;
   note?: string;
   notify?: boolean;
+  kind?: ItemKind;
 };
 
 export type RawMed = {
@@ -23,6 +27,7 @@ export type RawMed = {
   timeOfDayISO: string;
   note?: string;
   notify?: boolean;
+  kind?: ItemKind;
   createdAt: string;
 };
 

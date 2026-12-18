@@ -22,11 +22,14 @@ import { useStore } from "../lib/store";
 import { DoseTimes } from "../src/components/feature/DoseTimes";
 import { type Freq, FrequencyPicker } from "../src/components/feature/FrequencyPicker";
 import { IntervalDaysField } from "../src/components/feature/IntervalDaysField";
+import { KindPicker } from "../src/components/feature/KindPicker";
 import { AnimatedModal, type CloseModal, SheetGrabber } from "../src/components/layout/AnimatedModal";
 import { Button } from "../src/components/primitives/Button";
 import { Field } from "../src/components/primitives/Field";
 import { Icon } from "../src/components/primitives/Icon";
+import { useFocusPref } from "../src/hooks/useFocusPref";
 import { color, font, shadow } from "../src/theme/tokens";
+import { defaultKindFor, type ItemKind } from "../src/utils/item-kind";
 import { haptic } from "../src/utils/haptics";
 import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../src/utils/time";
 
@@ -43,6 +46,9 @@ export default function QuickAdd() {
   const maxSheetH = windowH - insets.top - 12 - bottomGap;
   const { user } = useAuth();
   const store = useStore();
+  const focus = useFocusPref();
+  const [kind, setKind] = useState<ItemKind>(() => defaultKindFor(focus));
+  const supplement = kind === "supplement";
   const [name, setName] = useState("");
   const [dose, setDose] = useState("");
   const [freq, setFreq] = useState<Freq>("once");
@@ -76,11 +82,12 @@ export default function QuickAdd() {
   const onSave = async (close: CloseModal) => {
     setError(null);
     if (!user) return fail("You must be signed in.");
-    if (!name.trim() || !dose.trim()) {
+    // Supplements can skip the amount ("Vitamin D3" is enough to remind on).
+    if (!name.trim() || (!supplement && !dose.trim())) {
       // Bring the first empty field back into view.
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       (name.trim() ? doseRef : nameRef).current?.focus();
-      return fail("Name and dosage are required.");
+      return fail(supplement ? "Give the supplement a name." : "Name and dosage are required.");
     }
     if (freq === "custom" && !customFreq.trim()) return fail("Describe the custom frequency.");
     if (times.some((t) => nextOccurrenceISO(t) === null))
@@ -99,6 +106,7 @@ export default function QuickAdd() {
         times,
         timeOfDayISO: iso,
         note: note.trim() || undefined,
+        kind,
       });
       await scheduleMedReminder(created);
       haptic.success();
@@ -138,7 +146,7 @@ export default function QuickAdd() {
               <View>
                 <SheetGrabber />
                 <View style={styles.cardHeader}>
-                  <Text style={styles.title}>Add a medication</Text>
+                  <Text style={styles.title}>{supplement ? "Add a supplement" : "Add a medication"}</Text>
                   <Pressable
                     onPress={() => close()}
                     hitSlop={10}
@@ -160,11 +168,18 @@ export default function QuickAdd() {
               contentContainerStyle={{ paddingBottom: 12 }}
             >
               <View style={{ gap: 14 }}>
+                <KindPicker
+                  value={kind}
+                  onChange={(k) => {
+                    setKind(k);
+                    setError(null);
+                  }}
+                />
                 <Field
-                  label="Medication name"
+                  label={supplement ? "Supplement name" : "Medication name"}
                   value={name}
                   onChangeText={edited(setName)}
-                  placeholder="e.g. Metformin"
+                  placeholder={supplement ? "e.g. Vitamin D3, Fish oil" : "e.g. Metformin"}
                   autoCapitalize="words"
                   autoCorrect={false}
                   inputRef={nameRef}
@@ -173,10 +188,10 @@ export default function QuickAdd() {
                   onSubmitEditing={() => doseRef.current?.focus()}
                 />
                 <Field
-                  label="Dosage"
+                  label={supplement ? "Amount (optional)" : "Dosage"}
                   value={dose}
                   onChangeText={edited(setDose)}
-                  placeholder="e.g. 500 mg, 1 tablet"
+                  placeholder={supplement ? "e.g. 2 softgels, 5 g" : "e.g. 500 mg, 1 tablet"}
                   autoCorrect={false}
                   inputRef={doseRef}
                   returnKeyType="done"
@@ -214,7 +229,7 @@ export default function QuickAdd() {
                     label="Special instructions"
                     value={note}
                     onChangeText={edited(setNote)}
-                    placeholder="e.g. Take with food, avoid alcohol"
+                    placeholder={supplement ? "e.g. With breakfast" : "e.g. Take with food, avoid alcohol"}
                     multiline
                     autoCapitalize="sentences"
                   />
@@ -237,7 +252,7 @@ export default function QuickAdd() {
                 </Animated.Text>
               ) : null}
               <Button onPress={() => onSave(close)} loading={saving} haptic={null}>
-                Add medication
+                {supplement ? "Add supplement" : "Add medication"}
               </Button>
             </View>
           </View>
