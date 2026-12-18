@@ -89,12 +89,32 @@ export async function setCalendarRange(range: CalendarRange): Promise<void> {
   await storage.set<CalendarRange>(KEY_CALENDAR_RANGE, range);
 }
 
+// In-memory mirror of the add-action pref so the "+" button can navigate on
+// the frame it's released instead of waiting on an encrypted storage read.
+let addActionCache: AddAction | null = null;
+const addActionListeners = new Set<(a: AddAction) => void>();
+
 export async function getAddAction(): Promise<AddAction> {
-  return storage.get<AddAction>(KEY_ADD_ACTION, DEFAULT_ADD_ACTION);
+  if (addActionCache) return addActionCache;
+  addActionCache = await storage.get<AddAction>(KEY_ADD_ACTION, DEFAULT_ADD_ACTION);
+  return addActionCache;
 }
 
 export async function setAddAction(action: AddAction): Promise<void> {
+  addActionCache = action;
+  addActionListeners.forEach((l) => l(action));
   await storage.set<AddAction>(KEY_ADD_ACTION, action);
+}
+
+export function peekAddAction(): AddAction {
+  return addActionCache ?? DEFAULT_ADD_ACTION;
+}
+
+export function subscribeAddAction(listener: (a: AddAction) => void): () => void {
+  addActionListeners.add(listener);
+  return () => {
+    addActionListeners.delete(listener);
+  };
 }
 
 export async function getAppIcon(): Promise<AppIconKey> {

@@ -27,9 +27,9 @@ import Animated, {
 } from "react-native-reanimated";
 import Markdown from "react-native-markdown-display";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { type ChatMessage, sendChat } from "../../lib/api/chat";
-import { cloudErrorMessage } from "../../lib/api/cloud-errors";
-import { type Medication, sortByTime, toMedication } from "../../lib/api/medications";
+import { type ChatMessage, sendChat } from "../../../lib/api/chat";
+import { cloudErrorMessage } from "../../../lib/api/cloud-errors";
+import { type Medication, sortByTime, toMedication } from "../../../lib/api/medications";
 import {
   CHAT_RETENTION_DAYS,
   type ChatSession,
@@ -37,15 +37,15 @@ import {
   deleteSession,
   loadSessions,
   saveSession,
-} from "../../lib/chat-history";
-import { useAuth } from "../../lib/auth-context";
-import { useStore } from "../../lib/store";
-import { CloudGate } from "../../src/components/feature/CloudGate";
-import { VerifyEmailGate } from "../../src/components/feature/VerifyEmailGate";
-import { ForestBackground } from "../../src/components/layout/ForestBackground";
-import { Icon } from "../../src/components/primitives/Icon";
-import { Pill } from "../../src/components/primitives/Pill";
-import { color, font } from "../../src/theme/tokens";
+} from "../../../lib/chat-history";
+import { useAuth } from "../../../lib/auth-context";
+import { useStore } from "../../../lib/store";
+import { CloudGate } from "../../../src/components/feature/CloudGate";
+import { VerifyEmailGate } from "../../../src/components/feature/VerifyEmailGate";
+import { ForestBackground } from "../../../src/components/layout/ForestBackground";
+import { Icon } from "../../../src/components/primitives/Icon";
+import { Pill } from "../../../src/components/primitives/Pill";
+import { color, font } from "../../../src/theme/tokens";
 
 // Clearance so the input bar floats above the absolute FloatingTabBar
 // (bottom: 24, height: 74).

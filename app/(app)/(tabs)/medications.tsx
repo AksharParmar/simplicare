@@ -5,16 +5,16 @@ import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { type Medication, sortByTime, toMedication } from "../../lib/api/medications";
-import { useAuth } from "../../lib/auth-context";
-import { useStore } from "../../lib/store";
-import { MedCalendar } from "../../src/components/feature/MedCalendar";
-import { LightBackground } from "../../src/components/layout/LightBackground";
-import { Button } from "../../src/components/primitives/Button";
-import { Icon } from "../../src/components/primitives/Icon";
-import { SectionLabel } from "../../src/components/primitives/SectionLabel";
-import { Wordmark } from "../../src/components/primitives/Wordmark";
-import { color, font } from "../../src/theme/tokens";
+import { type Medication, sortByTime, toMedication } from "../../../lib/api/medications";
+import { useAuth } from "../../../lib/auth-context";
+import { useStore } from "../../../lib/store";
+import { MedCalendar } from "../../../src/components/feature/MedCalendar";
+import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { Button } from "../../../src/components/primitives/Button";
+import { Icon } from "../../../src/components/primitives/Icon";
+import { SectionLabel } from "../../../src/components/primitives/SectionLabel";
+import { Wordmark } from "../../../src/components/primitives/Wordmark";
+import { color, font } from "../../../src/theme/tokens";
 import {
   type CalendarRange,
   type CalendarStyle,
@@ -23,8 +23,8 @@ import {
   getCalendarRange,
   getCalendarStyle,
   setCalendarRange as savePrefRange,
-} from "../../src/utils/profile-prefs";
-import { type BucketKey, bucketIcon } from "../../src/utils/time";
+} from "../../../src/utils/profile-prefs";
+import { type BucketKey, bucketIcon } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 

@@ -12,24 +12,24 @@ import {
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuth } from "../../lib/auth-context";
-import { isRemindersEnabled } from "../../lib/notifications";
-import { AppIconPicker } from "../../src/components/feature/AppIconPicker";
-import { AvatarPicker } from "../../src/components/feature/AvatarPicker";
-import { SettingRow, SettingsGroup } from "../../src/components/feature/SettingsGroup";
-import { LightBackground } from "../../src/components/layout/LightBackground";
-import { Button } from "../../src/components/primitives/Button";
-import { Field } from "../../src/components/primitives/Field";
-import { GlassCard } from "../../src/components/primitives/GlassCard";
-import { Icon } from "../../src/components/primitives/Icon";
-import { Pill } from "../../src/components/primitives/Pill";
-import { useProfilePhoto } from "../../src/hooks/useProfilePhoto";
-import { color, font } from "../../src/theme/tokens";
+import { useAuth } from "../../../lib/auth-context";
+import { isRemindersEnabled } from "../../../lib/notifications";
+import { AppIconPicker } from "../../../src/components/feature/AppIconPicker";
+import { AvatarPicker } from "../../../src/components/feature/AvatarPicker";
+import { SettingRow, SettingsGroup } from "../../../src/components/feature/SettingsGroup";
+import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { Button } from "../../../src/components/primitives/Button";
+import { Field } from "../../../src/components/primitives/Field";
+import { GlassCard } from "../../../src/components/primitives/GlassCard";
+import { Icon } from "../../../src/components/primitives/Icon";
+import { Pill } from "../../../src/components/primitives/Pill";
+import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
+import { color, font } from "../../../src/theme/tokens";
 import {
   ICON_CHANGE_DEFERRED,
   resetAppIcon,
   setAlternateAppIcon,
-} from "../../src/utils/app-icon";
+} from "../../../src/utils/app-icon";
 import {
   type AddAction,
   ADD_ACTION_LABELS,
@@ -47,7 +47,7 @@ import {
   setAddAction as savePrefAddAction,
   setAppIcon as savePrefIcon,
   setCalendarStyle as savePrefCalendarStyle,
-} from "../../src/utils/profile-prefs";
+} from "../../../src/utils/profile-prefs";
 
 export default function ProfileScreen() {
   const { user, isLocal, refreshUser, signOut, updateLocalName } = useAuth();
@@ -144,7 +144,7 @@ export default function ProfileScreen() {
       if (isLocal) {
         await updateLocalName(displayName.trim());
       } else {
-        const { account } = await import("../../lib/appwrite");
+        const { account } = await import("../../../lib/appwrite");
         await account.updateName(displayName.trim());
         await refreshUser();
       }
