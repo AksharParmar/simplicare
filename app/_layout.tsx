@@ -17,6 +17,7 @@ import {
   scheduleBetaNotice,
 } from "../lib/notifications";
 import { StoreProvider, useMaybeStore } from "../lib/store";
+import { ToastProvider } from "../src/components/feature/Toast";
 import { useAppFonts } from "../src/theme/fonts";
 import { color } from "../src/theme/tokens";
 
@@ -135,9 +136,11 @@ export default function RootLayout() {
         <SafeAreaProvider>
           <AuthProvider>
             <StoreProvider>
-              <NavGate />
-              <ReminderSync />
-              <StatusBar style="auto" />
+              <ToastProvider>
+                <NavGate />
+                <ReminderSync />
+                <StatusBar style="auto" />
+              </ToastProvider>
             </StoreProvider>
           </AuthProvider>
         </SafeAreaProvider>

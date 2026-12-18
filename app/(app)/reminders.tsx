@@ -13,6 +13,7 @@ import {
   setShowMedNames,
 } from "../../lib/notifications";
 import { useStore } from "../../lib/store";
+import { useToast } from "../../src/components/feature/Toast";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Icon } from "../../src/components/primitives/Icon";
@@ -24,7 +25,7 @@ export default function RemindersScreen() {
   const store = useStore();
   const [enabled, setEnabled] = useState(true);
   const [showNames, setShowNamesState] = useState(false);
-  const [status, setStatus] = useState<{ kind: "info" | "error"; msg: string } | null>(null);
+  const toast = useToast();
 
   useFocusEffect(
     useCallback(() => {
@@ -32,11 +33,6 @@ export default function RemindersScreen() {
       isShowMedNamesEnabled().then(setShowNamesState);
     }, [])
   );
-
-  const toast = (kind: "info" | "error", msg: string) => {
-    setStatus({ kind, msg });
-    setTimeout(() => setStatus(null), 2200);
-  };
 
   const onToggle = async (next: boolean) => {
     if (next) {
@@ -162,19 +158,6 @@ export default function RemindersScreen() {
             </Text>
           </View>
 
-          {status ? (
-            <Text
-              style={{
-                fontFamily: font.regular,
-                fontSize: 13,
-                color: status.kind === "error" ? color.danger : color.teal,
-                marginTop: 18,
-                textAlign: "center",
-              }}
-            >
-              {status.msg}
-            </Text>
-          ) : null}
         </ScrollView>
       </SafeAreaView>
     </LightBackground>

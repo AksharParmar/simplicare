@@ -14,6 +14,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../lib/auth-context";
 import { isRemindersEnabled } from "../../../lib/notifications";
+import { useToast } from "../../../src/components/feature/Toast";
 import { AppIconPicker } from "../../../src/components/feature/AppIconPicker";
 import { AvatarPicker } from "../../../src/components/feature/AvatarPicker";
 import { SettingRow, SettingsGroup } from "../../../src/components/feature/SettingsGroup";
@@ -61,7 +62,7 @@ export default function ProfileScreen() {
   const [calStyle, setCalStyle] = useState<CalendarStyle>(DEFAULT_CALENDAR_STYLE);
   const { uri: photoUri, save: savePhoto, saving: savingPhoto } = useProfilePhoto();
   const [remindersOn, setRemindersOn] = useState(true);
-  const [status, setStatus] = useState<{ kind: "info" | "error"; msg: string } | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     setDisplayName(user?.name ?? "");
@@ -88,11 +89,6 @@ export default function ProfileScreen() {
       isRemindersEnabled().then(setRemindersOn);
     }, [])
   );
-
-  const toast = (kind: "info" | "error", msg: string) => {
-    setStatus({ kind, msg });
-    setTimeout(() => setStatus(null), 2200);
-  };
 
   const onChangePhoto = async (next: string | null) => {
     try {
@@ -362,19 +358,6 @@ export default function ProfileScreen() {
               />
             </SettingsGroup>
 
-            {status ? (
-              <Text
-                style={{
-                  fontFamily: font.regular,
-                  fontSize: 13,
-                  color: status.kind === "error" ? color.danger : color.teal,
-                  marginTop: 16,
-                  textAlign: "center",
-                }}
-              >
-                {status.msg}
-              </Text>
-            ) : null}
 
             <Button variant="ghost" onPress={onSignOut} style={{ marginTop: 28 }}>
               Sign out
