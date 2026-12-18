@@ -2,6 +2,7 @@
 import { BlurView } from "expo-blur";
 import { useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -17,7 +18,7 @@ import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth-context";
-import { scheduleMedReminder } from "../lib/notifications";
+import { rescheduleAllReminders } from "../lib/notifications";
 import { useStore } from "../lib/store";
 import { DoseTimes } from "../src/components/feature/DoseTimes";
 import { type Freq, FrequencyPicker } from "../src/components/feature/FrequencyPicker";
@@ -101,6 +102,8 @@ export default function QuickAdd() {
   const fail = (msg: string) => {
     haptic.error();
     setError(msg);
+    // iOS ignores live regions; speak the error so VoiceOver users hear it.
+    AccessibilityInfo.announceForAccessibility(msg);
   };
 
   const onSave = async (close: CloseModal) => {
@@ -143,7 +146,7 @@ export default function QuickAdd() {
         weekdays: !asNeeded && perDay && weekdays.length ? weekdays : undefined,
         followUp: !asNeeded && !supplement && followUp,
       });
-      await scheduleMedReminder(created);
+      await rescheduleAllReminders(await store.meds.list());
       haptic.success();
       setSaving(false);
       close();
@@ -181,10 +184,12 @@ export default function QuickAdd() {
               <View>
                 <SheetGrabber />
                 <View style={styles.cardHeader}>
-                  <Text style={styles.title}>{supplement ? "Add a supplement" : "Add a medication"}</Text>
+                  <Text accessibilityRole="header" style={styles.title}>
+                    {supplement ? "Add a supplement" : "Add a medication"}
+                  </Text>
                   <Pressable
                     onPress={() => close()}
-                    hitSlop={10}
+                    hitSlop={12}
                     accessibilityRole="button"
                     accessibilityLabel="Close"
                   >

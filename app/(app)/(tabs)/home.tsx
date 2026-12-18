@@ -33,6 +33,7 @@ import {
 import { AdherenceStrip, type DayState } from "../../../src/components/feature/AdherenceStrip";
 import { MedRow } from "../../../src/components/feature/MedRow";
 import { AllDoneCard, NextDoseCard } from "../../../src/components/feature/NextDoseCard";
+import { TzBanner } from "../../../src/components/feature/TzBanner";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
@@ -52,6 +53,8 @@ const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 // First paint only: sections rise in, a beat apart. There are deliberately no
 // layout transitions on this list: when a med is deleted, springy layout
 // glides left sections and cards overlapping for a moment while they settled.
+// Entering animations default to ReduceMotion.System, so they're skipped when
+// the OS Reduce Motion setting is on.
 const rise = (i: number) => FadeInDown.duration(380).delay(i * 70);
 
 // How far back the streak looks. Never further than the first med's creation.
@@ -317,7 +320,10 @@ export default function HomeScreen() {
           </View>
 
           <Animated.View entering={rise(0)}>
+            {/* Already display-size; capped so a long name doesn't break mid-word. */}
             <Text
+              accessibilityRole="header"
+              maxFontSizeMultiplier={1.3}
               style={{
                 fontFamily: font.serif,
                 fontSize: 56,
@@ -341,6 +347,8 @@ export default function HomeScreen() {
                 : todayLabel()}
             </Text>
           </Animated.View>
+
+          <TzBanner />
 
           {/* Nothing below renders until the first load lands, so the empty
               state can't flash on launch and the sections rise in together. */}
@@ -413,7 +421,7 @@ export default function HomeScreen() {
                     {openSupps.length > 1 ? (
                       <Pressable
                         onPress={() => onMarkAll(openSupps)}
-                        hitSlop={8}
+                        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
                         accessibilityRole="button"
                         accessibilityLabel={`Mark all ${openSupps.length} ${g.toLowerCase()} supplements taken`}
                         style={styles.markAll}
@@ -461,12 +469,18 @@ export default function HomeScreen() {
                     <Pressable
                       onPress={() => router.push(`/(app)/medication/${med.id}` as never)}
                       accessibilityRole="button"
+                      accessibilityLabel={`${med.name}${med.kind === "supplement" ? ", supplement" : ""}, as needed, ${
+                        logged.length
+                          ? `logged at ${logged.map(formatHHmmTo12h).join(", ")}`
+                          : `${med.dose ? `${med.dose}, ` : ""}not taken today`
+                      }`}
+                      accessibilityHint="Opens details"
                       style={{ flex: 1, gap: 2 }}
                     >
-                      <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={1}>
+                      <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={2}>
                         {med.name}
                       </Text>
-                      <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>
+                      <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
                         {logged.length
                           ? `Logged ${logged.map(formatHHmmTo12h).join(", ")}`
                           : `${med.dose ? `${med.dose} · ` : ""}Not taken today`}
@@ -474,7 +488,7 @@ export default function HomeScreen() {
                     </Pressable>
                     <Pressable
                       onPress={() => onLog(med)}
-                      hitSlop={6}
+                      hitSlop={8}
                       accessibilityRole="button"
                       accessibilityLabel={`Log a dose of ${med.name} now`}
                       style={styles.logBtn}

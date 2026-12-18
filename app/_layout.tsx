@@ -87,15 +87,18 @@ function DoseActions() {
     const handle = async (response: Notifications.NotificationResponse) => {
       const { actionIdentifier, notification } = response;
       const data = notification.request.content.data as DoseNotificationData | undefined;
-      if (!data?.medId) return;
+      if (!data?.medIds?.length) return;
       // The launch response is re-delivered on every mount; act on it once.
       const key = `${notification.request.identifier}:${actionIdentifier}:${notification.date}`;
       if (handled.current.has(key)) return;
       handled.current.add(key);
       if (actionIdentifier === ACTION_TAKEN) {
         const date = data.date ?? dayjs(notification.date).format("YYYY-MM-DD");
-        await store.adherence.setTaken({ medId: data.medId, date, time: data.time, taken: true });
-        if (data.time) await cancelFollowUp(data.medId, date, data.time);
+        // A combined supplement reminder marks every item in it.
+        for (const medId of data.medIds) {
+          await store.adherence.setTaken({ medId, date, time: data.time, taken: true });
+          if (data.time) await cancelFollowUp(medId, date, data.time);
+        }
       } else if (actionIdentifier === ACTION_SNOOZE) {
         await snoozeReminder(notification);
       } else {
@@ -109,9 +112,11 @@ function DoseActions() {
       });
     const sub = Notifications.addNotificationResponseReceivedListener(run);
     // A button pressed while the app wasn't running arrives on next launch.
-    Notifications.getLastNotificationResponseAsync().then((r) => {
-      if (r) run(r);
-    });
+    Notifications.getLastNotificationResponseAsync()
+      .then((r) => {
+        if (r) run(r);
+      })
+      .catch(() => {}); // unsupported on web
     return () => sub.remove();
   }, [store]);
 

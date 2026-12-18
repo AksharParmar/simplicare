@@ -2,6 +2,7 @@
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -13,7 +14,7 @@ import {
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Medication, toMedication } from "../../../../lib/api/medications";
-import { scheduleMedReminder } from "../../../../lib/notifications";
+import { rescheduleAllReminders } from "../../../../lib/notifications";
 import { useStore } from "../../../../lib/store";
 import { DoseTimes } from "../../../../src/components/feature/DoseTimes";
 import { type Freq, FrequencyPicker, freqValue } from "../../../../src/components/feature/FrequencyPicker";
@@ -125,6 +126,8 @@ export default function MedicationEdit() {
   const fail = (msg: string) => {
     haptic.error();
     setError(msg);
+    // iOS ignores live regions; speak the error so VoiceOver users hear it.
+    AccessibilityInfo.announceForAccessibility(msg);
   };
 
   const onSave = async () => {
@@ -166,7 +169,7 @@ export default function MedicationEdit() {
         weekdays: !asNeeded && perDay ? weekdays : [],
         followUp: !asNeeded && !supplement && followUp,
       });
-      await scheduleMedReminder(updated);
+      await rescheduleAllReminders(await store.meds.list());
       haptic.success();
       // Pop back to the detail screen (it refreshes in place on focus).
       // Replacing used to leave a second copy of the detail screen underneath.
@@ -220,7 +223,7 @@ export default function MedicationEdit() {
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >
-            <NavHeader title="Edit medication" onBack={() => router.back()} />
+            <NavHeader title={supplement ? "Edit supplement" : "Edit medication"} onBack={() => router.back()} />
 
             <Animated.View entering={FadeIn.duration(220)} style={{ gap: 16, marginTop: 8 }}>
               <KindPicker value={kind} onChange={edited(setKind)} />
@@ -228,6 +231,7 @@ export default function MedicationEdit() {
                 <Animated.Text
                   entering={fieldIn}
                   exiting={fieldOut}
+                  accessibilityLiveRegion="polite"
                   style={{
                     fontFamily: font.regular,
                     fontSize: 13,
@@ -353,7 +357,7 @@ export default function MedicationEdit() {
                   leftIcon={<Icon name="Trash2" size={18} color={color.danger} />}
                   style={{ marginTop: 4 }}
                 >
-                  Delete medication
+                  {supplement ? "Delete supplement" : "Delete medication"}
                 </Button>
               </Animated.View>
             </Animated.View>

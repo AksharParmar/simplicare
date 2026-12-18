@@ -18,7 +18,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { cloudErrorMessage } from "../../../lib/api/cloud-errors";
 import { scanLabel } from "../../../lib/api/scan";
-import { scheduleMedReminder } from "../../../lib/notifications";
+import { rescheduleAllReminders } from "../../../lib/notifications";
 import { useStore } from "../../../lib/store";
 import {
   type Freq,
@@ -152,7 +152,7 @@ export default function ScanResultScreen() {
         kind,
         followUp: kind === "medication",
       });
-      await scheduleMedReminder(created);
+      await rescheduleAllReminders(await store.meds.list());
       // Pop back to the existing tabs (closing any modal and pushed screens on
       // the way) rather than replacing, which could leave stale screens behind.
       router.dismissTo("/(app)/home" as never);
