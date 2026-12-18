@@ -6,6 +6,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { LegalFooter } from "../../src/components/feature/LegalFooter";
+import { OrDivider, SocialAuthButtons } from "../../src/components/feature/SocialAuthButtons";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Field } from "../../src/components/primitives/Field";
@@ -172,6 +173,27 @@ export default function SignUpScreen() {
                 <GlassPill tone="light" onPress={onSubmit} loading={submitting}>
                   Create account
                 </GlassPill>
+              </Animated.View>
+
+              <Animated.View entering={enterUp(8)} style={{ gap: 10 }}>
+                <OrDivider />
+                <SocialAuthButtons
+                  onStart={() => setError(null)}
+                  onError={fail}
+                  disabled={submitting}
+                  onSignedIn={(res) => {
+                    // Provider accounts arrive already verified, so there's no
+                    // verification email to send. Brand-new accounts get the
+                    // welcome screen; returning ones just land on home (NavGate).
+                    if (!res.isNewAccount) return;
+                    const migrated = res.migration?.medsMigrated ?? 0;
+                    router.replace(
+                      (migrated > 0
+                        ? `/(auth)/onboarding-complete?migrated=${migrated}`
+                        : "/(auth)/onboarding-complete") as never
+                    );
+                  }}
+                />
               </Animated.View>
 
               <Animated.View

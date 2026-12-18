@@ -1,8 +1,10 @@
 // Auth provider — local (guest) vs cloud user, sign-up/in/out, account deletion, password reset & email verification.
+import * as Linking from "expo-linking";
+import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { ID } from "react-native-appwrite";
-import { CHAT_FUNCTION_ID, account, functions } from "./appwrite";
+import { ID, OAuthProvider } from "react-native-appwrite";
+import { CHAT_FUNCTION_ID, PROJECT_ID, account, functions } from "./appwrite";
 import { clearChatHistory } from "./chat-history";
 import { migrateLocalToCloud, type MigrationResult } from "./migration";
 import { cancelAllReminders } from "./notifications";
@@ -20,12 +22,24 @@ export type SignUpResult = {
   migration?: MigrationResult | null;
 };
 
+export type SocialProvider = "google" | "apple";
+
+export type SocialSignInResult = {
+  error: string | null;
+  // The user closed the browser sheet; not an error worth showing.
+  cancelled?: boolean;
+  // First sign-in with this provider created the account just now.
+  isNewAccount?: boolean;
+  migration?: MigrationResult | null;
+};
+
 type AuthContextType = {
   user: AppUser | null;
   isLocal: boolean;
   isLoadingUser: boolean;
   signUp: (params: { email: string; password: string; name: string }) => Promise<SignUpResult>;
   signIn: (email: string, password: string) => Promise<string | null>;
+  signInWithProvider: (provider: SocialProvider) => Promise<SocialSignInResult>;
   useLocal: (name: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<string | null>;
@@ -47,6 +61,10 @@ function cloudUser(me: { $id: string; name: string; email: string; emailVerifica
 // allows hosts registered as Web platforms), and most mail apps won't open
 // custom schemes anyway. The host must be a Web platform in the Appwrite project.
 const AUTH_LINK_BASE = "https://simplicare-landing-site.vercel.app";
+
+// An account whose record is younger than this when OAuth completes was created
+// by that very sign-in (Appwrite makes the user on first OAuth callback).
+const NEW_ACCOUNT_WINDOW_MS = 2 * 60 * 1000;
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -155,6 +173,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // Google / Apple via Appwrite's OAuth2 flow. The provider's consent page runs
+  // in a system browser sheet; Appwrite then redirects to
+  // appwrite-callback-<project>:// with a one-time { userId, secret }, which we
+  // trade for a session. Appwrite marks the email verified when the provider
+  // vouches for it, which is what unlocks the AI features server-side.
+  const signInWithProvider: AuthContextType["signInWithProvider"] = async (provider) => {
+    try {
+      const callback = `appwrite-callback-${PROJECT_ID}://`;
+      const url = account.createOAuth2Token(
+        provider === "google" ? OAuthProvider.Google : OAuthProvider.Apple,
+        callback,
+        callback
+      );
+      if (!url) return { error: "Couldn't start sign-in." };
+
+      const result = await WebBrowser.openAuthSessionAsync(url.toString(), callback);
+      if (result.type !== "success") return { error: null, cancelled: true };
+
+      const params = Linking.parse(result.url).queryParams ?? {};
+      const userId = typeof params.userId === "string" ? params.userId : "";
+      const secret = typeof params.secret === "string" ? params.secret : "";
+      if (!userId || !secret) {
+        return { error: "Sign-in didn't complete. Please try again." };
+      }
+
+      await account.createSession(userId, secret);
+      const me = await account.get();
+      const isNewAccount = Date.now() - new Date(me.registration).getTime() < NEW_ACCOUNT_WINDOW_MS;
+
+      // Same hand-off as email sign-up: a guest upgrading brings their data.
+      let migration: MigrationResult | null = null;
+      if (isNewAccount) {
+        try {
+          migration = await migrateLocalToCloud(me.$id);
+        } catch (err) {
+          if (__DEV__) console.warn("[auth] migration step failed", err);
+        }
+      }
+
+      await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+      setUser(cloudUser(me));
+      return { error: null, isNewAccount, migration };
+    } catch (err) {
+      return { error: readMessage(err, "An error occurred during sign in.") };
+    }
+  };
+
   const useLocal: AuthContextType["useLocal"] = async (name) => {
     const trimmed = name.trim() || "Friend";
     await storage.set<AuthMode>(KEY_AUTH_MODE, "local");
@@ -251,6 +316,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isLoadingUser,
       signUp,
       signIn,
+      signInWithProvider,
       useLocal,
       signOut,
       deleteAccount,

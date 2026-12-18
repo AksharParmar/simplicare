@@ -6,6 +6,7 @@ import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { LegalFooter } from "../../src/components/feature/LegalFooter";
+import { OrDivider, SocialAuthButtons } from "../../src/components/feature/SocialAuthButtons";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Field } from "../../src/components/primitives/Field";
@@ -133,6 +134,10 @@ export default function SignInScreen() {
                 <GlassPill tone="light" onPress={onSubmit} loading={submitting}>
                   Sign in
                 </GlassPill>
+
+                <OrDivider />
+                {/* A successful sign-in flips `user`; NavGate then routes to home. */}
+                <SocialAuthButtons onStart={() => setError(null)} onError={setError} disabled={submitting} />
 
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 6 }}>
                   <View style={{ flex: 1, height: 1, backgroundColor: color.whiteAlpha.a14 }} />
