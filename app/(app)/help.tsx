@@ -1,4 +1,4 @@
-// Help & support: contact, privacy link, medical disclaimer.
+// Help & support: contact, privacy / terms links, medical disclaimer.
 import { useRouter } from "expo-router";
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -24,6 +24,12 @@ export default function HelpSupportScreen() {
       label: "Privacy policy",
       sub: "How we handle your data",
       onPress: () => router.push("/(app)/privacy" as never),
+    },
+    {
+      icon: "Info",
+      label: "Terms of service",
+      sub: "The rules for using SimpliCare",
+      onPress: () => router.push("/(app)/terms" as never),
     },
     {
       icon: "Info",

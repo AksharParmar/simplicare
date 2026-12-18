@@ -354,6 +354,11 @@ export default function ProfileScreen() {
                 icon="Shield"
                 label="Privacy policy"
                 onPress={() => router.push("/(app)/privacy" as never)}
+              />
+              <SettingRow
+                icon="Info"
+                label="Terms of service"
+                onPress={() => router.push("/(app)/terms" as never)}
                 isLast
               />
             </SettingsGroup>

@@ -1,6 +1,9 @@
+import { BlurView } from "expo-blur";
+import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode } from "react";
 import { useEffect, useState } from "react";
 import {
+  Platform,
   StyleSheet,
   Text,
   TextInput,
@@ -54,8 +57,16 @@ export function Field({
   const textColor = glass ? "#FFFFFF" : color.ink;
   const placeholderColor = glass ? color.whiteAlpha.a60 : "#9A9890";
 
-  const idleBorder = glass ? color.whiteAlpha.a30 : color.inputBorder;
-  const backgroundColor = glass ? color.whiteAlpha.a14 : color.surface;
+  // Glass fields frost the background (real blur on iOS; Android's BlurView
+  // ignores rounded clipping, so it gets a denser tint) and focus in sage, which
+  // reads better than teal on the dark forest screens.
+  const idleBorder = glass ? color.whiteAlpha.a22 : color.inputBorder;
+  const focusBorder = glass ? color.sage : color.teal;
+  const backgroundColor = glass
+    ? Platform.OS === "ios"
+      ? color.whiteAlpha.a05
+      : color.whiteAlpha.a10
+    : color.surface;
 
   // Border colour and a soft focus ring ease in/out instead of snapping.
   const focus = useSharedValue(0);
@@ -63,7 +74,7 @@ export function Field({
     focus.set(withTiming(focused ? 1 : 0, timing.fast));
   }, [focused, focus]);
   const borderStyle = useAnimatedStyle(() => ({
-    borderColor: interpolateColor(focus.value, [0, 1], [idleBorder, color.teal]),
+    borderColor: interpolateColor(focus.value, [0, 1], [idleBorder, focusBorder]),
   }));
   const ringStyle = useAnimatedStyle(() => ({
     opacity: focus.value,
@@ -80,11 +91,25 @@ export function Field({
           pointerEvents="none"
           style={[
             styles.ring,
-            { borderColor: glass ? color.whiteAlpha.a22 : color.tealFocusRing },
+            { borderColor: glass ? "rgba(93,202,165,0.22)" : color.tealFocusRing },
             ringStyle,
           ]}
         />
-        <Animated.View style={[styles.wrap, { backgroundColor }, borderStyle]}>
+        <Animated.View style={[styles.wrap, glass && styles.clip, { backgroundColor }, borderStyle]}>
+          {glass ? (
+            <>
+              {Platform.OS === "ios" ? (
+                <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
+              ) : null}
+              <LinearGradient
+                pointerEvents="none"
+                colors={["rgba(255,255,255,0.12)", "rgba(255,255,255,0)"]}
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 0.7 }}
+                style={StyleSheet.absoluteFill}
+              />
+            </>
+          ) : null}
           <TextInput
             value={value}
             onChangeText={onChangeText}
@@ -135,4 +160,5 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
   },
+  clip: { overflow: "hidden" },
 });

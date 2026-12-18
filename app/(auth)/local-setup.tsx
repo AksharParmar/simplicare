@@ -5,6 +5,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } fro
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { requestPermissions } from "../../lib/notifications";
+import { LegalFooter } from "../../src/components/feature/LegalFooter";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
@@ -92,6 +93,7 @@ export default function LocalSetupScreen() {
                   or create an account for cloud sync
                 </Text>
               </Pressable>
+              <LegalFooter consent style={{ marginTop: 8 }} />
             </View>
           </ScrollView>
         </KeyboardAvoidingView>
