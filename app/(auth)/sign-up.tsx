@@ -1,5 +1,4 @@
 // Create a cloud account (validated email, strong password, confirm) + sends email verification.
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
@@ -44,13 +43,10 @@ export default function SignUpScreen() {
       return;
     }
 
-    // Fire off a verification email (non-blocking — sign-up already succeeded).
-    // The link opens the in-app verify-email screen to confirm.
-    try {
-      await sendEmailVerification(Linking.createURL("verify-email"));
-    } catch {
-      /* email delivery is best-effort; don't block onboarding */
-    }
+    // Fire off a verification email (non-blocking — sign-up already succeeded,
+    // and the verify gate on the AI screens can resend it).
+    const verifyErr = await sendEmailVerification();
+    if (verifyErr) console.warn(`[sign-up] verification email not sent: ${verifyErr}`);
     setSubmitting(false);
 
     if (res.migration && res.migration.medsMigrated > 0) {

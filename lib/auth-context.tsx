@@ -30,8 +30,8 @@ type AuthContextType = {
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<string | null>;
   refreshUser: () => Promise<void>;
-  requestPasswordReset: (email: string, redirectUrl: string) => Promise<string | null>;
-  sendEmailVerification: (redirectUrl: string) => Promise<string | null>;
+  requestPasswordReset: (email: string) => Promise<string | null>;
+  sendEmailVerification: () => Promise<string | null>;
   updateLocalName: (name: string) => Promise<void>;
 };
 
@@ -40,6 +40,13 @@ type AuthContextType = {
 function cloudUser(me: { $id: string; name: string; email: string; emailVerification: boolean }): AppUser {
   return { kind: "cloud", id: me.$id, name: me.name, email: me.email, emailVerified: me.emailVerification };
 }
+
+// Where the links in Appwrite's verification / recovery emails point. These are
+// pages on the landing site that finish the flow over Appwrite's REST API.
+// Appwrite rejects our simplicaremobile:// scheme as a redirect URL (it only
+// allows hosts registered as Web platforms), and most mail apps won't open
+// custom schemes anyway. The host must be a Web platform in the Appwrite project.
+const AUTH_LINK_BASE = "https://simplicare-landing-site.vercel.app";
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
@@ -217,20 +224,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
-  const requestPasswordReset: AuthContextType["requestPasswordReset"] = async (email, redirectUrl) => {
+  const requestPasswordReset: AuthContextType["requestPasswordReset"] = async (email) => {
     try {
-      await account.createRecovery(email.trim().toLowerCase(), redirectUrl);
+      await account.createRecovery(email.trim().toLowerCase(), `${AUTH_LINK_BASE}/reset-password`);
       return null;
     } catch (err) {
       return readMessage(err, "Could not send reset link.");
     }
   };
 
-  // Sends a verification email to the signed-in user. `redirectUrl` is a deep
-  // link that opens the in-app verify-email screen to complete confirmation.
-  const sendEmailVerification: AuthContextType["sendEmailVerification"] = async (redirectUrl) => {
+  // Sends a verification email to the signed-in user. The link opens the
+  // landing site's /verify-email page, which completes the verification.
+  const sendEmailVerification: AuthContextType["sendEmailVerification"] = async () => {
     try {
-      await account.createVerification(redirectUrl);
+      await account.createVerification(`${AUTH_LINK_BASE}/verify-email`);
       return null;
     } catch (err) {
       return readMessage(err, "Could not send verification email.");

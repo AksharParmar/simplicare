@@ -138,6 +138,12 @@ functions/                 — Appwrite Functions (server-side, Node) —
   limit overrides: `RL_CHAT_*`, `RL_SCAN_*`, `RL_CHAT_GLOBAL_TOKENS_DAY`
   (default 2M), `RL_SCAN_GLOBAL_TOKENS_DAY` (default 1M).
   Deploy via the Appwrite console (Git integration) or CLI.
+- **Auth email links** (verification, password reset) point at the landing site
+  (`https://simplicare-landing-site.vercel.app/verify-email` and `/reset-password`),
+  which completes them over Appwrite's REST API. Appwrite rejects the app's
+  `simplicaremobile://` scheme as a redirect URL, so that host must be registered
+  as a **Web platform** in the Appwrite project. Base URL: `AUTH_LINK_BASE` in
+  `lib/auth-context.tsx`.
 - Deploy note: the CLI's `push functions` is interactive; for CI/automation use
   `appwrite functions create-deployment --code <dir> --activate true`.
   Setting `--scopes` via `functions update` **wipes `execute`** unless you also

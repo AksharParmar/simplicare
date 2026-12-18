@@ -1,4 +1,3 @@
-import * as Linking from "expo-linking";
 import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { useAuth } from "../../../lib/auth-context";
@@ -28,7 +27,7 @@ export function VerifyEmailGate({ feature, tone = "light" }: Props) {
 
   const resend = async () => {
     setBusy("send");
-    const err = await sendEmailVerification(Linking.createURL("verify-email"));
+    const err = await sendEmailVerification();
     setBusy(null);
     setNote(err ? "Couldn't send the email. Try again in a minute." : `Sent. Check ${email}.`);
   };

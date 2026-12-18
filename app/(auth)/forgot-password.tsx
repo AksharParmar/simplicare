@@ -1,5 +1,4 @@
 // Request a password-reset email.
-import * as Linking from "expo-linking";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
@@ -24,8 +23,7 @@ export default function ForgotPasswordScreen() {
     setError(null);
     if (!email.trim()) return setError("Enter your email.");
     setSubmitting(true);
-    const redirect = Linking.createURL("reset-password");
-    const err = await requestPasswordReset(email, redirect);
+    const err = await requestPasswordReset(email);
     setSubmitting(false);
     if (err) setError(err);
     else setSent(true);
