@@ -35,7 +35,7 @@ export default function HelpSupportScreen() {
   return (
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 130 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 56 }}>
           <NavHeader title="Help & support" onBack={() => router.back()} />
 
           <Text style={{ fontFamily: font.serif, fontSize: 30, color: color.ink, marginTop: 8 }}>

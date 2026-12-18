@@ -1,9 +1,10 @@
 // Schedule calendar (agenda / grid / hybrid views).
 import dayjs, { type Dayjs } from "dayjs";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimated";
+import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { useStore } from "../../lib/store";
 import { LightBackground } from "../../src/components/layout/LightBackground";
@@ -11,7 +12,11 @@ import { NavHeader } from "../../src/components/layout/NavHeader";
 import { GlassCard } from "../../src/components/primitives/GlassCard";
 import { Icon } from "../../src/components/primitives/Icon";
 import { SectionLabel } from "../../src/components/primitives/SectionLabel";
+import { Skeleton } from "../../src/components/primitives/Skeleton";
+import { usePressScale } from "../../src/hooks/usePressScale";
+import { pressScale } from "../../src/theme/motion";
 import { color, font } from "../../src/theme/tokens";
+import { haptic } from "../../src/utils/haptics";
 
 type DayCell = {
   date: Dayjs;
@@ -96,7 +101,29 @@ function Cell({ cell, isLast }: { cell: DayCell; isLast: boolean }) {
   );
 }
 
-function LegendItem({ swatch, label }: { swatch: React.ReactNode; label: string }) {
+function NavButton({ onPress, children, label }: { onPress: () => void; children: ReactNode; label: string }) {
+  const press = usePressScale(pressScale.icon);
+  return (
+    <Animated.View style={press.style}>
+      <Pressable
+        onPress={() => {
+          haptic.selection();
+          onPress();
+        }}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        style={styles.navBtn}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+}
+
+function LegendItem({ swatch, label }: { swatch: ReactNode; label: string }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {swatch}
@@ -109,28 +136,40 @@ export default function CalendarScreen() {
   const router = useRouter();
   const { user } = useAuth();
   const store = useStore();
+  const insets = useSafeAreaInsets();
   const [month, setMonth] = useState<Dayjs>(dayjs().startOf("month"));
-  const [loading, setLoading] = useState(false);
-  const [takenSet, setTakenSet] = useState<Set<string>>(new Set());
+  // Which way the last step went, so the next grid slides in from that side.
+  const [dir, setDir] = useState<1 | -1>(1);
+  // The month whose data is on screen. It lags `month` while a fetch is in
+  // flight, so the previous grid stays visible (dimmed) instead of collapsing
+  // to a spinner, then the new one slides in.
+  const [shown, setShown] = useState<{ month: Dayjs; takenSet: Set<string> } | null>(null);
+  const latest = useRef(0);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
     if (!user) return;
-    setLoading(true);
-    try {
-      const from = month.startOf("month").startOf("week").format("YYYY-MM-DD");
-      const to = month.endOf("month").endOf("week").format("YYYY-MM-DD");
-      const docs = await store.adherence.listForWindow(from, to);
+    const req = ++latest.current;
+    const from = month.startOf("month").startOf("week").format("YYYY-MM-DD");
+    const to = month.endOf("month").endOf("week").format("YYYY-MM-DD");
+    store.adherence.listForWindow(from, to).then((docs) => {
+      // Ignore a slower, older month resolving after a newer one.
+      if (req !== latest.current) return;
       const set = new Set<string>();
       docs.forEach((d) => { if (d.taken) set.add(d.date); });
-      setTakenSet(set);
-    } finally {
-      setLoading(false);
-    }
+      setShown({ month, takenSet: set });
+    });
   }, [user, store, month]);
 
-  useEffect(() => { load(); }, [load]);
+  const step = (by: 1 | -1) => {
+    setDir(by);
+    setMonth((m) => m.add(by, "month"));
+  };
 
-  const grid = useMemo(() => buildGrid(month, takenSet), [month, takenSet]);
+  const loading = !shown || !shown.month.isSame(month, "month");
+  const shownMonth = shown?.month ?? month;
+  const takenSet = useMemo(() => shown?.takenSet ?? new Set<string>(), [shown]);
+
+  const grid = useMemo(() => buildGrid(shownMonth, takenSet), [shownMonth, takenSet]);
 
   const weeks: DayCell[][] = useMemo(() => {
     const out: DayCell[][] = [];
@@ -150,7 +189,11 @@ export default function CalendarScreen() {
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 130 }}
+          contentContainerStyle={{
+            paddingHorizontal: 24,
+            paddingTop: 8,
+            paddingBottom: insets.bottom + 32,
+          }}
           showsVerticalScrollIndicator={false}
         >
           <NavHeader title="Adherence" onBack={() => router.back()} />
@@ -163,23 +206,19 @@ export default function CalendarScreen() {
               marginTop: 8,
             }}
           >
-            <Pressable
-              onPress={() => setMonth((m) => m.subtract(1, "month"))}
-              hitSlop={8}
-              style={styles.navBtn}
-            >
+            <NavButton onPress={() => step(-1)} label="Previous month">
               <Icon name="ChevronLeft" size={22} color={color.ink} />
-            </Pressable>
-            <Text style={{ fontFamily: font.serif, fontSize: 26, color: color.ink }}>
-              {month.format("MMMM YYYY")}
-            </Text>
-            <Pressable
-              onPress={() => setMonth((m) => m.add(1, "month"))}
-              hitSlop={8}
-              style={styles.navBtn}
+            </NavButton>
+            <Animated.Text
+              key={month.format("YYYY-MM")}
+              entering={FadeIn.duration(200)}
+              style={{ fontFamily: font.serif, fontSize: 26, color: color.ink }}
             >
+              {month.format("MMMM YYYY")}
+            </Animated.Text>
+            <NavButton onPress={() => step(1)} label="Next month">
               <Icon name="ChevronRight" size={22} color={color.ink} />
-            </Pressable>
+            </NavButton>
           </View>
 
           <GlassCard variant="glassLight" style={{ padding: 16, marginTop: 16 }}>
@@ -201,18 +240,22 @@ export default function CalendarScreen() {
               ))}
             </View>
 
-            {loading ? (
-              <View style={{ paddingVertical: 32, alignItems: "center" }}>
-                <ActivityIndicator color={color.teal} />
-              </View>
+            {!shown ? (
+              <Skeleton height={260} radius={16} style={{ marginTop: 8 }} />
             ) : (
-              weeks.map((wk, wi) => (
-                <View key={wi} style={{ flexDirection: "row" }}>
-                  {wk.map((cell, ci) => (
-                    <Cell key={ci} cell={cell} isLast={ci === wk.length - 1} />
-                  ))}
-                </View>
-              ))
+              <Animated.View
+                key={shown.month.format("YYYY-MM")}
+                entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}
+                style={{ opacity: loading ? 0.45 : 1 }}
+              >
+                {weeks.map((wk, wi) => (
+                  <View key={wi} style={{ flexDirection: "row" }}>
+                    {wk.map((cell, ci) => (
+                      <Cell key={ci} cell={cell} isLast={ci === wk.length - 1} />
+                    ))}
+                  </View>
+                ))}
+              </Animated.View>
             )}
           </GlassCard>
 

@@ -77,7 +77,7 @@ export default function RemindersScreen() {
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
-          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 130 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 56 }}
           showsVerticalScrollIndicator={false}
         >
           <NavHeader title="Reminders" onBack={() => router.back()} />

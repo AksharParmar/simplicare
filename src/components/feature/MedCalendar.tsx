@@ -1,10 +1,16 @@
 import dayjs, { type Dayjs } from "dayjs";
+import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimated";
 import { type Dose, type Medication, expandDosesForDate } from "../../../lib/api/medications";
 import type { CalendarRange, CalendarStyle } from "../../utils/profile-prefs";
+import { usePressScale } from "../../hooks/usePressScale";
+import { pressScale } from "../../theme/motion";
 import { color, font } from "../../theme/tokens";
+import { haptic } from "../../utils/haptics";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
+import { Segmented } from "../primitives/Segmented";
 import { SectionLabel } from "../primitives/SectionLabel";
 
 // Each med carries one or more dose times for the day plus, optionally, an
@@ -23,7 +29,32 @@ type Props = {
 
 type DosesForDate = (d: Dayjs) => Dose[];
 
-const RANGES: CalendarRange[] = ["day", "week", "month"];
+const RANGE_OPTIONS: { value: CalendarRange; label: string }[] = [
+  { value: "day", label: "Day" },
+  { value: "week", label: "Week" },
+  { value: "month", label: "Month" },
+];
+
+function StepButton({ onPress, label, children }: { onPress: () => void; label: string; children: ReactNode }) {
+  const press = usePressScale(pressScale.icon);
+  return (
+    <Animated.View style={press.style}>
+      <Pressable
+        onPress={() => {
+          haptic.selection();
+          onPress();
+        }}
+        onPressIn={press.onPressIn}
+        onPressOut={press.onPressOut}
+        hitSlop={8}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+      >
+        {children}
+      </Pressable>
+    </Animated.View>
+  );
+}
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 
 // ── Shared: one dose "event" pill ───────────────────────────────────────────
@@ -346,8 +377,23 @@ export function MedCalendar({
 }: Props) {
   const dosesForDate: DosesForDate = (d) => expandDosesForDate(meds, d);
   const weekStart = anchor.startOf("week");
+  // Direction of the last prev/next step, so the new page slides in from
+  // that side. Picking a day inside the month grid keeps the same page key,
+  // so it doesn't slide.
+  const [dir, setDir] = useState<1 | -1>(1);
+  const pageKey = `${range}:${
+    range === "month"
+      ? anchor.format("YYYY-MM")
+      : range === "week"
+        ? weekStart.format("YYYY-MM-DD")
+        : anchor.format("YYYY-MM-DD")
+  }`;
+  const go = (by: 1 | -1) => {
+    setDir(by);
+    onChangeAnchor(step(range, anchor, by));
+  };
 
-  let body: React.ReactNode;
+  let body: ReactNode;
   if (range === "month") {
     body = (
       <View style={{ gap: 16 }}>
@@ -381,51 +427,29 @@ export function MedCalendar({
   return (
     <View style={{ gap: 14 }}>
       {/* Range segmented control */}
-      <View style={{ flexDirection: "row", backgroundColor: color.pale, borderRadius: 12, padding: 3 }}>
-        {RANGES.map((r) => {
-          const on = r === range;
-          return (
-            <Pressable
-              key={r}
-              onPress={() => onChangeRange(r)}
-              style={{
-                flex: 1,
-                paddingVertical: 8,
-                borderRadius: 10,
-                backgroundColor: on ? color.surface : "transparent",
-                alignItems: "center",
-              }}
-            >
-              <Text
-                style={{
-                  fontFamily: font.medium,
-                  fontSize: 13,
-                  color: on ? color.forest : color.gray,
-                  textTransform: "capitalize",
-                }}
-              >
-                {r}
-              </Text>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Segmented options={RANGE_OPTIONS} value={range} onChange={onChangeRange} height={36} />
 
       {/* Prev / title / next */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable onPress={() => onChangeAnchor(step(range, anchor, -1))} hitSlop={8}>
+        <StepButton onPress={() => go(-1)} label="Previous">
           <Icon name="ChevronLeft" size={22} color={color.ink} />
-        </Pressable>
-        <Text style={{ fontFamily: font.serif, fontSize: 19, color: color.ink }}>
+        </StepButton>
+        <Animated.Text
+          key={pageKey}
+          entering={FadeIn.duration(200)}
+          style={{ fontFamily: font.serif, fontSize: 19, color: color.ink }}
+        >
           {rangeTitle(range, anchor)}
-        </Text>
-        <Pressable onPress={() => onChangeAnchor(step(range, anchor, 1))} hitSlop={8}>
+        </Animated.Text>
+        <StepButton onPress={() => go(1)} label="Next">
           <Icon name="ChevronRight" size={22} color={color.ink} />
-        </Pressable>
+        </StepButton>
       </View>
 
       <GlassCard variant="glassLight" style={{ padding: 16 }}>
-        {body}
+        <Animated.View key={pageKey} entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}>
+          {body}
+        </Animated.View>
       </GlassCard>
     </View>
   );
