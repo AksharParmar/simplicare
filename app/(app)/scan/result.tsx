@@ -1,6 +1,6 @@
 // Review parsed label fields -> prefilled add-medication.
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Image,
@@ -8,11 +8,13 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
+  type TextInputInstance,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown, FadeOut } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { cloudErrorMessage } from "../../../lib/api/cloud-errors";
 import { scanLabel } from "../../../lib/api/scan";
@@ -32,7 +34,7 @@ import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { color, font } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
-import { nextOccurrenceISO, resizeTimesForFreq } from "../../../src/utils/time";
+import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../../../src/utils/time";
 
 // Form rows rise in one after another rather than landing as a single block.
 const STAGGER_MS = 55;
@@ -57,10 +59,20 @@ export default function ScanResultScreen() {
   const [scanning, setScanning] = useState(Boolean(uri));
   // true = generic failure; a string = a specific reason to show the user.
   const [scanFailed, setScanFailed] = useState<boolean | string>(false);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const nameRef = useRef<TextInputInstance>(null);
+  const doseRef = useRef<TextInputInstance>(null);
+
+  // Any edit clears a stale validation message.
+  const edited = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setError(null);
+  };
 
   const onChangeFreq = (f: Freq) => {
     setFreq(f);
     setTimes((prev) => resizeTimesForFreq(prev, f));
+    setError(null);
   };
 
   // On mount, send the captured image to the scan-label function and prefill
@@ -107,11 +119,17 @@ export default function ScanResultScreen() {
 
   const onSave = async () => {
     setError(null);
-    if (!name.trim() || !dose.trim()) return setError("Name and dosage are required.");
+    if (!name.trim() || !dose.trim()) {
+      // Bring the first empty field back into view.
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      (name.trim() ? doseRef : nameRef).current?.focus();
+      return setError("Name and dosage are required.");
+    }
     if (freq === "custom" && !customFreq.trim())
       return setError("Describe the custom frequency.");
     if (times.some((t) => nextOccurrenceISO(t) === null))
       return setError("Please set a valid time for each dose.");
+    if (hasDuplicateTimes(times)) return setError("Two doses are set to the same time.");
     const iso = nextOccurrenceISO(times[0])!;
     setSaving(true);
     try {
@@ -148,7 +166,9 @@ export default function ScanResultScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
+            ref={scrollRef}
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             // Pushed over the tabs, so only the home indicator needs clearing.
             contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: insets.bottom + 32 }}
             showsVerticalScrollIndicator={false}
@@ -162,6 +182,8 @@ export default function ScanResultScreen() {
                   <Pressable
                     onPress={() => router.back()}
                     hitSlop={8}
+                    accessibilityRole="button"
+                    accessibilityLabel="Rescan label"
                     style={styles.rescan}
                   >
                     <Icon name="Camera" size={14} color="#fff" />
@@ -200,17 +222,25 @@ export default function ScanResultScreen() {
                 <Field
                   label="Medication name"
                   value={name}
-                  onChangeText={setName}
+                  onChangeText={edited(setName)}
                   placeholder="e.g. Metformin"
                   autoCapitalize="words"
+                  autoCorrect={false}
+                  inputRef={nameRef}
+                  returnKeyType="next"
+                  submitBehavior="submit"
+                  onSubmitEditing={() => doseRef.current?.focus()}
                 />
               </Animated.View>
               <Animated.View entering={rise(1)}>
                 <Field
                   label="Dosage"
                   value={dose}
-                  onChangeText={setDose}
+                  onChangeText={edited(setDose)}
                   placeholder="e.g. 500 mg, 1 tablet"
+                  autoCorrect={false}
+                  inputRef={doseRef}
+                  returnKeyType="done"
                 />
               </Animated.View>
 
@@ -225,7 +255,7 @@ export default function ScanResultScreen() {
                   <Field
                     label="Custom frequency"
                     value={customFreq}
-                    onChangeText={setCustomFreq}
+                    onChangeText={edited(setCustomFreq)}
                     placeholder="e.g. Every 8 hours"
                   />
                 </Animated.View>
@@ -233,20 +263,20 @@ export default function ScanResultScreen() {
 
               {freq === "everyX" ? (
                 <Animated.View entering={FadeInDown.duration(260)}>
-                  <IntervalDaysField value={intervalDays} onChange={setIntervalDays} />
+                  <IntervalDaysField value={intervalDays} onChange={edited(setIntervalDays)} />
                 </Animated.View>
               ) : null}
 
               <Animated.View entering={rise(3)}>
                 <Text style={styles.label}>{times.length > 1 ? "Times" : "Time"}</Text>
-                <DoseTimes freq={freq} times={times} onChange={setTimes} />
+                <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
               </Animated.View>
 
               <Animated.View entering={rise(4)}>
                 <Field
                   label="Special instructions"
                   value={note}
-                  onChangeText={setNote}
+                  onChangeText={edited(setNote)}
                   placeholder="e.g. Take with food, avoid alcohol, refill by date"
                   multiline
                   autoCapitalize="sentences"
@@ -254,8 +284,12 @@ export default function ScanResultScreen() {
               </Animated.View>
 
               {error ? (
-                <Animated.View entering={FadeIn.duration(180)}>
-                  <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}>
+                <Animated.View entering={FadeIn.duration(180)} exiting={FadeOut.duration(120)}>
+                  <Text
+                    accessibilityLiveRegion="polite"
+                    accessibilityRole="alert"
+                    style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}
+                  >
                     {error}
                   </Text>
                 </Animated.View>

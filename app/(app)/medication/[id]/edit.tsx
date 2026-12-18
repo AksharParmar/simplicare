@@ -1,7 +1,15 @@
 // Add / edit a medication.
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+  type ScrollViewInstance,
+  Text,
+  type TextInputInstance,
+  View,
+} from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Medication, toMedication } from "../../../../lib/api/medications";
@@ -18,7 +26,12 @@ import { Icon } from "../../../../src/components/primitives/Icon";
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
 import { color, font } from "../../../../src/theme/tokens";
 import { haptic } from "../../../../src/utils/haptics";
-import { intervalDaysOf, nextOccurrenceISO, resizeTimesForFreq } from "../../../../src/utils/time";
+import {
+  hasDuplicateTimes,
+  intervalDaysOf,
+  nextOccurrenceISO,
+  resizeTimesForFreq,
+} from "../../../../src/utils/time";
 
 // Conditional fields fade in/out while the fields below glide to make room.
 const layout = LinearTransition.springify().damping(24).stiffness(260);
@@ -41,10 +54,20 @@ export default function MedicationEdit() {
   const [times, setTimes] = useState<string[]>(["08:00"]);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  const nameRef = useRef<TextInputInstance>(null);
+  const doseRef = useRef<TextInputInstance>(null);
+
+  // Any edit clears a stale validation message.
+  const edited = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setError(null);
+  };
 
   const onChangeFreq = (f: Freq) => {
     setFreq(f);
     setTimes((prev) => resizeTimesForFreq(prev, f));
+    setError(null);
   };
 
   // Fill the form once per medication. This used to re-run on every focus,
@@ -79,10 +102,16 @@ export default function MedicationEdit() {
   const onSave = async () => {
     setError(null);
     if (!med) return;
-    if (!name.trim() || !dose.trim()) return fail("Name and dosage are required.");
+    if (!name.trim() || !dose.trim()) {
+      // Bring the first empty field back into view.
+      scrollRef.current?.scrollTo({ y: 0, animated: true });
+      (name.trim() ? doseRef : nameRef).current?.focus();
+      return fail("Name and dosage are required.");
+    }
     if (freq === "custom" && !customFreq.trim()) return fail("Describe the frequency.");
     if (times.some((t) => nextOccurrenceISO(t) === null))
       return fail("Please set a valid time for each dose.");
+    if (hasDuplicateTimes(times)) return fail("Two doses are set to the same time.");
     const iso = nextOccurrenceISO(times[0])!;
 
     setSaving(true);
@@ -141,6 +170,8 @@ export default function MedicationEdit() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
+            ref={scrollRef}
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={{
               paddingHorizontal: 24,
               paddingTop: 8,
@@ -152,8 +183,27 @@ export default function MedicationEdit() {
             <NavHeader title="Edit medication" onBack={() => router.back()} />
 
             <Animated.View entering={FadeIn.duration(220)} style={{ gap: 16, marginTop: 8 }}>
-              <Field label="Medication name" value={name} onChangeText={setName} placeholder="e.g. Metformin" autoCapitalize="words" />
-              <Field label="Dosage" value={dose} onChangeText={setDose} placeholder="e.g. 500 mg, 1 tablet" />
+              <Field
+                label="Medication name"
+                value={name}
+                onChangeText={edited(setName)}
+                placeholder="e.g. Metformin"
+                autoCapitalize="words"
+                autoCorrect={false}
+                inputRef={nameRef}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => doseRef.current?.focus()}
+              />
+              <Field
+                label="Dosage"
+                value={dose}
+                onChangeText={edited(setDose)}
+                placeholder="e.g. 500 mg, 1 tablet"
+                autoCorrect={false}
+                inputRef={doseRef}
+                returnKeyType="done"
+              />
               <View>
                 <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
                   Frequency
@@ -165,7 +215,7 @@ export default function MedicationEdit() {
                   <Field
                     label="Custom frequency"
                     value={customFreq}
-                    onChangeText={setCustomFreq}
+                    onChangeText={edited(setCustomFreq)}
                     placeholder="e.g. Every 8 hours"
                   />
                 </Animated.View>
@@ -173,7 +223,7 @@ export default function MedicationEdit() {
 
               {freq === "everyX" ? (
                 <Animated.View entering={fieldIn} exiting={fieldOut} layout={layout}>
-                  <IntervalDaysField value={intervalDays} onChange={setIntervalDays} />
+                  <IntervalDaysField value={intervalDays} onChange={edited(setIntervalDays)} />
                 </Animated.View>
               ) : null}
 
@@ -181,17 +231,26 @@ export default function MedicationEdit() {
                 <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
                   {times.length > 1 ? "Times" : "Time"}
                 </Text>
-                <DoseTimes freq={freq} times={times} onChange={setTimes} />
+                <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
               </Animated.View>
 
               <Animated.View layout={layout}>
-                <Field label="Instructions (optional)" value={note} onChangeText={setNote} placeholder="Take with food, water…" multiline />
+                <Field
+                  label="Instructions (optional)"
+                  value={note}
+                  onChangeText={edited(setNote)}
+                  placeholder="Take with food, water…"
+                  multiline
+                />
               </Animated.View>
 
               {error ? (
                 <Animated.Text
                   entering={fieldIn}
+                  exiting={fieldOut}
                   layout={layout}
+                  accessibilityLiveRegion="polite"
+                  accessibilityRole="alert"
                   style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}
                 >
                   {error}

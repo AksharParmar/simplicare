@@ -1,12 +1,13 @@
 // 'You' tab: profile, settings menu, app-icon picker, sign out.
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
@@ -24,6 +25,7 @@ import { Field } from "../../../src/components/primitives/Field";
 import { GlassCard } from "../../../src/components/primitives/GlassCard";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
+import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { color, font } from "../../../src/theme/tokens";
 import {
@@ -39,12 +41,13 @@ import {
   CALENDAR_STYLE_LABELS,
   CALENDAR_STYLES,
   type CalendarStyle,
-  DEFAULT_ADD_ACTION,
   DEFAULT_CALENDAR_STYLE,
   DEFAULT_ICON,
-  getAddAction,
+  defaultAddAction,
   getAppIcon,
   getCalendarStyle,
+  getSavedAddAction,
+  peekSavedAddAction,
   setAddAction as savePrefAddAction,
   setAppIcon as savePrefIcon,
   setCalendarStyle as savePrefCalendarStyle,
@@ -58,11 +61,16 @@ export default function ProfileScreen() {
   const [editingName, setEditingName] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [iconKey, setIconKey] = useState<AppIconKey>(DEFAULT_ICON);
-  const [addAction, setAddAction] = useState<AddAction>(DEFAULT_ADD_ACTION);
+  // Null until chosen: guests then default to Manual (they can't scan).
+  const [savedAddAction, setSavedAddAction] = useState<AddAction | null>(peekSavedAddAction);
+  const addAction = savedAddAction ?? defaultAddAction(isLocal);
   const [calStyle, setCalStyle] = useState<CalendarStyle>(DEFAULT_CALENDAR_STYLE);
   const { uri: photoUri, save: savePhoto, saving: savingPhoto } = useProfilePhoto();
   const [remindersOn, setRemindersOn] = useState(true);
   const toast = useToast();
+  // Re-tapping the You tab scrolls back to the top, like Home and Meds.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scrollRef);
 
   useEffect(() => {
     setDisplayName(user?.name ?? "");
@@ -80,7 +88,7 @@ export default function ProfileScreen() {
         );
       }
     });
-    getAddAction().then(setAddAction);
+    getSavedAddAction().then(setSavedAddAction);
     getCalendarStyle().then(setCalStyle);
   }, []);
 
@@ -118,7 +126,7 @@ export default function ProfileScreen() {
 
   const onToggleAddAction = async () => {
     const next: AddAction = addAction === "manual" ? "scan" : "manual";
-    setAddAction(next);
+    setSavedAddAction(next);
     await savePrefAddAction(next);
   };
 
@@ -187,15 +195,14 @@ export default function ProfileScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
+            ref={scrollRef}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 130 }}
             showsVerticalScrollIndicator={false}
           >
-            {/* Back chevron — leads to home */}
-            <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 4, paddingBottom: 12 }}>
-              <Pressable onPress={() => router.back()} hitSlop={8} style={{ marginLeft: -6 }}>
-                <Icon name="ChevronLeft" size={26} color={color.ink} />
-              </Pressable>
+            {/* A tab root, so no back chevron: the wordmark row the other tabs use. */}
+            <View style={{ flexDirection: "row", alignItems: "center", minHeight: 38, paddingTop: 4, paddingBottom: 12 }}>
+              <Wordmark size={20} />
             </View>
 
             {/* Avatar + name + email */}
@@ -227,7 +234,12 @@ export default function ProfileScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable onPress={() => setEditingName(true)} hitSlop={10}>
+                <Pressable
+                  onPress={() => setEditingName(true)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityHint="Edit your name"
+                >
                   <Text style={{ fontFamily: font.serif, fontSize: 32, color: color.ink, textAlign: "center" }}>
                     {user?.name?.trim() || "Welcome"}
                   </Text>

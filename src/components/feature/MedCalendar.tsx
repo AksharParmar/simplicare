@@ -15,7 +15,8 @@ import { SectionLabel } from "../primitives/SectionLabel";
 
 // Each med carries one or more dose times for the day plus, optionally, an
 // "every N days" interval. Doses are resolved per-date so interval meds only
-// appear on the days they actually fall on.
+// appear on the days they actually fall on, and no med appears before the day
+// it was created (see `isActiveOn`).
 
 type Props = {
   meds: Medication[];
@@ -62,6 +63,9 @@ function EventRow({ dose, onPress }: { dose: Dose; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${dose.med.name}, ${dose.med.dose}, ${dose.timeLabel}`}
+      accessibilityHint="Opens medication details"
       style={({ pressed }) => ({
         flexDirection: "row",
         alignItems: "center",
@@ -242,7 +246,7 @@ function TimeGridWeek({
         <View key={h} style={{ flexDirection: "row", minHeight: 40 }}>
           <View style={{ width: 38, paddingTop: 2 }}>
             <Text style={{ fontFamily: font.regular, fontSize: 9, color: color.gray }}>
-              {`${String(h).padStart(2, "0")}:00`}
+              {hourLabel12(h)}
             </Text>
           </View>
           {Array.from({ length: 7 }, (_, i) => (
@@ -261,6 +265,8 @@ function TimeGridWeek({
                 <Pressable
                   key={d.key}
                   onPress={() => onOpenMed(d.med.id)}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${d.med.name}, ${weekStart.add(i, "day").format("dddd")} ${d.timeLabel}`}
                   style={{ backgroundColor: color.pale, borderRadius: 5, paddingHorizontal: 3, paddingVertical: 2 }}
                 >
                   <Text style={{ fontFamily: font.medium, fontSize: 8, color: color.forest }} numberOfLines={1}>
@@ -315,6 +321,9 @@ function MonthGrid({
               <Pressable
                 key={di}
                 onPress={() => onSelectDay(d)}
+                accessibilityRole="button"
+                accessibilityState={{ selected: isSelected }}
+                accessibilityLabel={`${d.format("dddd, MMMM D")}${isToday ? ", today" : ""}${hasDoses ? ", doses scheduled" : ""}`}
                 style={{ flex: 1, alignItems: "center", paddingVertical: 5 }}
               >
                 <View
@@ -431,7 +440,7 @@ export function MedCalendar({
 
       {/* Prev / title / next */}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <StepButton onPress={() => go(-1)} label="Previous">
+        <StepButton onPress={() => go(-1)} label={`Previous ${range}`}>
           <Icon name="ChevronLeft" size={22} color={color.ink} />
         </StepButton>
         <Animated.Text
@@ -441,7 +450,7 @@ export function MedCalendar({
         >
           {rangeTitle(range, anchor)}
         </Animated.Text>
-        <StepButton onPress={() => go(1)} label="Next">
+        <StepButton onPress={() => go(1)} label={`Next ${range}`}>
           <Icon name="ChevronRight" size={22} color={color.ink} />
         </StepButton>
       </View>

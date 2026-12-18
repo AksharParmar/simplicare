@@ -18,6 +18,7 @@ export default function LocalSetupScreen() {
   const [continuing, setContinuing] = useState(false);
 
   const onContinue = async () => {
+    if (continuing || !name.trim()) return;
     setContinuing(true);
     try {
       // Ask for notifications while we're still on this screen (more contextual
@@ -43,6 +44,7 @@ export default function LocalSetupScreen() {
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={{ paddingHorizontal: 26, paddingTop: 24, paddingBottom: 40, flexGrow: 1 }}
           >
             <NavHeader light onBack={() => router.back()} />
@@ -72,6 +74,9 @@ export default function LocalSetupScreen() {
                   placeholder="e.g. Akshar"
                   autoCapitalize="words"
                   textContentType="givenName"
+                  autoComplete="name-given"
+                  returnKeyType="done"
+                  onSubmitEditing={onContinue}
                 />
               </View>
             </View>
@@ -80,7 +85,12 @@ export default function LocalSetupScreen() {
               <Button onPress={onContinue} loading={continuing} disabled={!name.trim()}>
                 Continue
               </Button>
-              <Pressable onPress={() => router.replace("/(auth)/sign-up" as never)} hitSlop={6}>
+              {/* Pushed, not replaced, so Back returns here rather than to the splash. */}
+              <Pressable
+                onPress={() => router.push("/(auth)/sign-up" as never)}
+                hitSlop={6}
+                accessibilityRole="link"
+              >
                 <Text
                   style={{
                     fontFamily: font.regular,

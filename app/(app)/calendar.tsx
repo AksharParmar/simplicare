@@ -7,6 +7,14 @@ import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimat
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { useStore } from "../../lib/store";
+import {
+  indexTaken,
+  type Medication,
+  outcomeOf,
+  type TakenIndex,
+  tallyDay,
+  toMedication,
+} from "../../lib/api/medications";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { GlassCard } from "../../src/components/primitives/GlassCard";
@@ -21,12 +29,26 @@ import { haptic } from "../../src/utils/haptics";
 type DayCell = {
   date: Dayjs;
   inMonth: boolean;
+  isToday: boolean;
+  // "none" = nothing scheduled (before any med existed, an interval off day,
+  // or outside this month): neither taken nor missed.
   state: "taken" | "missed" | "today" | "upcoming" | "none";
 };
 
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 
-function buildGrid(month: Dayjs, takenSet: Set<string>): DayCell[] {
+const STATE_WORDS: Record<DayCell["state"], string> = {
+  taken: "all doses taken",
+  missed: "missed",
+  today: "today",
+  upcoming: "upcoming",
+  none: "nothing scheduled",
+};
+
+// A past day is taken only if every dose scheduled that day was taken (see
+// `tallyDay`). Today counts as taken once it's complete, and otherwise stays
+// "today" while doses are pending.
+function buildGrid(month: Dayjs, meds: Medication[], index: TakenIndex): DayCell[] {
   const startOfMonth = month.startOf("month");
   const endOfMonth = month.endOf("month");
   const gridStart = startOfMonth.startOf("week");
@@ -37,15 +59,15 @@ function buildGrid(month: Dayjs, takenSet: Set<string>): DayCell[] {
     const inMonth = d.month() === month.month();
     const isToday = d.isSame(today, "day");
     const isFuture = d.isAfter(today, "day");
-    const ymd = d.format("YYYY-MM-DD");
-    const taken = takenSet.has(ymd);
     let state: DayCell["state"];
     if (!inMonth) state = "none";
-    else if (isToday) state = "today";
     else if (isFuture) state = "upcoming";
-    else if (taken) state = "taken";
-    else state = "missed";
-    cells.push({ date: d, inMonth, state });
+    else {
+      const outcome = outcomeOf(tallyDay(meds, d, index));
+      if (isToday) state = outcome === "taken" ? "taken" : "today";
+      else state = outcome;
+    }
+    cells.push({ date: d, inMonth, isToday, state });
     if (i >= 27 && d.isAfter(endOfMonth)) {
       const wkStart = Math.floor((cells.length - 1) / 7) * 7;
       const wk = cells.slice(wkStart);
@@ -58,16 +80,23 @@ function buildGrid(month: Dayjs, takenSet: Set<string>): DayCell[] {
   return cells;
 }
 
-function Cell({ cell, isLast }: { cell: DayCell; isLast: boolean }) {
+function Cell({ cell }: { cell: DayCell }) {
   const s = cell.state;
+  // In-month days with nothing scheduled get a faint ring so the grid keeps
+  // its rhythm without reading as missed.
+  const faint = s === "none" && cell.inMonth;
   const bg =
     s === "taken" ? color.teal : s === "missed" ? "rgba(0,0,0,0.07)" : "transparent";
-  const borderWidth = s === "today" ? 2 : s === "upcoming" ? 1.5 : 0;
+  const borderWidth = s === "today" ? 2 : s === "upcoming" ? 1.5 : faint ? 1 : 0;
   const borderStyle: "solid" | "dashed" = s === "upcoming" ? "dashed" : "solid";
-  const borderColor = s === "today" ? color.teal : "rgba(0,0,0,0.18)";
+  const borderColor = s === "today" ? color.teal : faint ? color.hairline : "rgba(0,0,0,0.18)";
 
   return (
-    <View style={{ flex: 1, alignItems: "center", paddingVertical: 6 }}>
+    <View
+      style={{ flex: 1, alignItems: "center", paddingVertical: 6 }}
+      accessible={cell.inMonth}
+      accessibilityLabel={`${cell.date.format("dddd, MMMM D")}${cell.isToday && s !== "today" ? ", today" : ""}: ${STATE_WORDS[s]}`}
+    >
       <View
         style={{
           width: 32,
@@ -91,7 +120,8 @@ function Cell({ cell, isLast }: { cell: DayCell; isLast: boolean }) {
         style={{
           fontFamily: font.regular,
           fontSize: 11,
-          color: s === "today" ? color.teal : color.gray,
+          color: cell.isToday ? color.teal : color.gray,
+          fontWeight: cell.isToday ? "600" : "400",
           marginTop: 4,
         }}
       >
@@ -143,7 +173,9 @@ export default function CalendarScreen() {
   // The month whose data is on screen. It lags `month` while a fetch is in
   // flight, so the previous grid stays visible (dimmed) instead of collapsing
   // to a spinner, then the new one slides in.
-  const [shown, setShown] = useState<{ month: Dayjs; takenSet: Set<string> } | null>(null);
+  const [shown, setShown] = useState<{ month: Dayjs; meds: Medication[]; index: TakenIndex } | null>(
+    null
+  );
   const latest = useRef(0);
 
   useEffect(() => {
@@ -151,13 +183,20 @@ export default function CalendarScreen() {
     const req = ++latest.current;
     const from = month.startOf("month").startOf("week").format("YYYY-MM-DD");
     const to = month.endOf("month").endOf("week").format("YYYY-MM-DD");
-    store.adherence.listForWindow(from, to).then((docs) => {
-      // Ignore a slower, older month resolving after a newer one.
-      if (req !== latest.current) return;
-      const set = new Set<string>();
-      docs.forEach((d) => { if (d.taken) set.add(d.date); });
-      setShown({ month, takenSet: set });
-    });
+    // Meds are needed too: what was scheduled each day decides taken vs missed.
+    Promise.all([store.meds.list(), store.adherence.listForWindow(from, to)])
+      .then(([docs, records]) => {
+        // Ignore a slower, older month resolving after a newer one.
+        if (req !== latest.current) return;
+        setShown({
+          month,
+          meds: docs.map((d) => toMedication(d, false)),
+          index: indexTaken(records),
+        });
+      })
+      .catch(() => {
+        // Keep whatever is on screen; stepping months retries.
+      });
   }, [user, store, month]);
 
   const step = (by: 1 | -1) => {
@@ -167,9 +206,10 @@ export default function CalendarScreen() {
 
   const loading = !shown || !shown.month.isSame(month, "month");
   const shownMonth = shown?.month ?? month;
-  const takenSet = useMemo(() => shown?.takenSet ?? new Set<string>(), [shown]);
-
-  const grid = useMemo(() => buildGrid(shownMonth, takenSet), [shownMonth, takenSet]);
+  const grid = useMemo(
+    () => buildGrid(shownMonth, shown?.meds ?? [], shown?.index ?? new Map()),
+    [shownMonth, shown]
+  );
 
   const weeks: DayCell[][] = useMemo(() => {
     const out: DayCell[][] = [];
@@ -246,15 +286,18 @@ export default function CalendarScreen() {
               <Animated.View
                 key={shown.month.format("YYYY-MM")}
                 entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}
-                style={{ opacity: loading ? 0.45 : 1 }}
               >
-                {weeks.map((wk, wi) => (
-                  <View key={wi} style={{ flexDirection: "row" }}>
-                    {wk.map((cell, ci) => (
-                      <Cell key={ci} cell={cell} isLast={ci === wk.length - 1} />
-                    ))}
-                  </View>
-                ))}
+                {/* Dim on an inner view: an opacity style on the view that
+                    also runs the entering animation would fight it. */}
+                <View style={{ opacity: loading ? 0.45 : 1 }}>
+                  {weeks.map((wk, wi) => (
+                    <View key={wi} style={{ flexDirection: "row" }}>
+                      {wk.map((cell, ci) => (
+                        <Cell key={ci} cell={cell} />
+                      ))}
+                    </View>
+                  ))}
+                </View>
               </Animated.View>
             )}
           </GlassCard>
@@ -328,6 +371,20 @@ export default function CalendarScreen() {
                   />
                 }
                 label="Today"
+              />
+              <LegendItem
+                swatch={
+                  <View
+                    style={{
+                      width: 16,
+                      height: 16,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: color.hairline,
+                    }}
+                  />
+                }
+                label="Nothing due"
               />
             </View>
           </View>

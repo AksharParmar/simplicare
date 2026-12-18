@@ -1,13 +1,21 @@
 // Create a cloud account (validated email, strong password, confirm) + sends email verification.
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  type TextInputInstance,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
-import { Field } from "../../src/components/primitives/Field";
+import { Field, FormError } from "../../src/components/primitives/Field";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { color, font } from "../../src/theme/tokens";
 import { passwordError } from "../../src/utils/password";
@@ -17,23 +25,43 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignUpScreen() {
   const router = useRouter();
-  const { signUp, sendEmailVerification } = useAuth();
+  const { signUp, sendEmailVerification, user } = useAuth();
 
-  const [name, setName] = useState("");
+  // A guest upgrading to an account already told us their name ("Friend" is
+  // the placeholder used when they skipped it).
+  const [name, setName] = useState(() =>
+    user?.kind === "local" && user.name !== "Friend" ? user.name : ""
+  );
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const nameRef = useRef<TextInputInstance>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+  const confirmRef = useRef<TextInputInstance>(null);
+
+  // Fixing a field clears the message about it.
+  const edited = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    setError(null);
+  };
+
+  const invalid = (msg: string, field: { current: TextInputInstance | null }) => {
+    field.current?.focus();
+    setError(msg);
+  };
 
   const onSubmit = async () => {
+    if (submitting) return;
     setError(null);
     const e = email.trim();
-    if (!name.trim()) return setError("Please enter your name.");
-    if (!EMAIL_RE.test(e)) return setError("Please enter a valid email address.");
+    if (!name.trim()) return invalid("Please enter your name.", nameRef);
+    if (!EMAIL_RE.test(e)) return invalid("Please enter a valid email address.", emailRef);
     const pwErr = passwordError(password);
-    if (pwErr) return setError(pwErr);
-    if (password !== confirm) return setError("Passwords don't match.");
+    if (pwErr) return invalid(pwErr, passwordRef);
+    if (password !== confirm) return invalid("Passwords don't match.", confirmRef);
 
     setSubmitting(true);
     const res = await signUp({ email: e, password, name });
@@ -46,7 +74,7 @@ export default function SignUpScreen() {
     // Fire off a verification email (non-blocking — sign-up already succeeded,
     // and the verify gate on the AI screens can resend it).
     const verifyErr = await sendEmailVerification();
-    if (verifyErr) console.warn(`[sign-up] verification email not sent: ${verifyErr}`);
+    if (verifyErr && __DEV__) console.warn(`[sign-up] verification email not sent: ${verifyErr}`);
     setSubmitting(false);
 
     if (res.migration && res.migration.medsMigrated > 0) {
@@ -67,6 +95,7 @@ export default function SignUpScreen() {
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={{ paddingHorizontal: 26, paddingTop: 12, paddingBottom: 40 }}
           >
             <NavHeader
@@ -103,47 +132,61 @@ export default function SignUpScreen() {
                 glass
                 label="Full name"
                 value={name}
-                onChangeText={setName}
+                onChangeText={edited(setName)}
                 placeholder="Your name"
                 autoCapitalize="words"
                 textContentType="name"
+                autoComplete="name"
+                inputRef={nameRef}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => emailRef.current?.focus()}
               />
               <Field
                 glass
                 label="Email address"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={edited(setEmail)}
                 placeholder="you@example.com"
                 keyboardType="email-address"
                 textContentType="emailAddress"
                 autoComplete="email"
+                inputRef={emailRef}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
               <Field
                 glass
                 label="Password"
                 value={password}
-                onChangeText={setPassword}
+                onChangeText={edited(setPassword)}
                 placeholder="8+ chars, a letter and a number"
                 secureTextEntry
                 textContentType="newPassword"
+                autoComplete="new-password"
+                inputRef={passwordRef}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => confirmRef.current?.focus()}
               />
               <Field
                 glass
                 label="Confirm password"
                 value={confirm}
-                onChangeText={setConfirm}
+                onChangeText={edited(setConfirm)}
                 placeholder="Re-enter your password"
                 secureTextEntry
                 textContentType="newPassword"
+                autoComplete="new-password"
+                inputRef={confirmRef}
+                returnKeyType="go"
+                onSubmitEditing={onSubmit}
               />
 
-              {error ? (
-                <Text style={{ fontFamily: font.regular, fontSize: 13, color: "#FFC1B5" }}>
-                  {error}
-                </Text>
-              ) : null}
+              <FormError glass message={error} />
 
-              <Button onPress={onSubmit} loading={submitting} style={{ marginTop: 6 }}>
+              <Button onPress={onSubmit} loading={submitting}>
                 Create account
               </Button>
 
@@ -151,7 +194,11 @@ export default function SignUpScreen() {
                 <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a70 }}>
                   Already have an account?{" "}
                 </Text>
-                <Pressable onPress={() => router.replace("/(auth)/sign-in" as never)} hitSlop={6}>
+                <Pressable
+                  onPress={() => router.replace("/(auth)/sign-in" as never)}
+                  hitSlop={6}
+                  accessibilityRole="link"
+                >
                   <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.sage }}>
                     Sign in
                   </Text>

@@ -22,6 +22,10 @@ import { useAppFonts } from "../src/theme/fonts";
 import { color } from "../src/theme/tokens";
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+// Each screen's background sets the status bar style when it gains focus
+// (ForestBackground → light, LightBackground → dark). This is the default
+// until one does (e.g. the loading view below, which is light).
+StatusBar.setStyle("dark");
 configureNotificationHandler();
 ensureAndroidChannel();
 
@@ -139,7 +143,6 @@ export default function RootLayout() {
               <ToastProvider>
                 <NavGate />
                 <ReminderSync />
-                <StatusBar style="auto" />
               </ToastProvider>
             </StoreProvider>
           </AuthProvider>

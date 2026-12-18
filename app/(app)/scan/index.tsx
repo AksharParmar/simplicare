@@ -1,8 +1,9 @@
 // Camera to scan a prescription label (cloud-only; gated for guests).
 import { CameraView, useCameraPermissions } from "expo-camera";
 import * as ImagePicker from "expo-image-picker";
-import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
@@ -68,6 +69,17 @@ function Corner({ pos }: { pos: "tl" | "tr" | "bl" | "br" }) {
     base.borderBottomRightRadius = 12;
   }
   return <View style={base as never} />;
+}
+
+// Light status bar text over the live (black) camera. Rendered only in the
+// camera branch, so the gates (light backgrounds) keep their dark text.
+function LightStatusBar() {
+  useFocusEffect(
+    useCallback(() => {
+      StatusBar.setStyle("light", true);
+    }, [])
+  );
+  return null;
 }
 
 export default function ScanScreen() {
@@ -237,6 +249,7 @@ export default function ScanScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: "#000" }}>
+      <LightStatusBar />
       <CameraView ref={cameraRef} style={StyleSheet.absoluteFill} facing="back" />
 
       {/* Top bar */}

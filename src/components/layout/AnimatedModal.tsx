@@ -4,7 +4,7 @@
 // can be dragged down to dismiss) or a dialog scales in. Closing always plays
 // the exit before the route pops, including on Android's back button.
 import { useRouter } from "expo-router";
-import { type ReactNode, useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import {
   BackHandler,
   type LayoutChangeEvent,
@@ -13,7 +13,7 @@ import {
   useWindowDimensions,
   View,
 } from "react-native";
-import { type PanGesture, usePanGesture } from "react-native-gesture-handler";
+import { type PanGesture, type PanGestureConfig, usePanGesture } from "react-native-gesture-handler";
 import Animated, {
   Extrapolation,
   interpolate,
@@ -107,26 +107,35 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
     return () => sub.remove();
   }, [dismiss]);
 
-  const pan = usePanGesture({
-    enabled: isSheet,
-    activeOffsetY: 8,
-    failOffsetX: [-20, 20],
-    onUpdate: (e) => {
-      "worklet";
-      // Follows the finger downward; resists (rubber-bands) upward.
-      drag.set(e.translationY > 0 ? e.translationY : e.translationY * 0.15);
-    },
-    onDeactivate: (e) => {
-      "worklet";
-      const flung = e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY;
-      if (flung && !lockedSV.get()) {
-        // Leave the drag offset in place; the exit carries the sheet on down.
-        scheduleOnRN(close);
-        return;
-      }
-      drag.set(withSpring(0, { ...spring.sheet, velocity: e.velocityY }));
-    },
-  });
+  // Memoised: usePanGesture re-sends its config to the native handler and
+  // re-shares its worklets whenever the config object changes. Inline, that
+  // happened on every render of the route — i.e. on every keystroke in the
+  // Quick Add form — loading the JS thread enough for the controlled name
+  // field to drop characters when typing fast.
+  const panConfig = useMemo<PanGestureConfig>(
+    () => ({
+      enabled: isSheet,
+      activeOffsetY: 8,
+      failOffsetX: [-20, 20],
+      onUpdate: (e) => {
+        "worklet";
+        // Follows the finger downward; resists (rubber-bands) upward.
+        drag.set(e.translationY > 0 ? e.translationY : e.translationY * 0.15);
+      },
+      onDeactivate: (e) => {
+        "worklet";
+        const flung = e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY;
+        if (flung && !lockedSV.get()) {
+          // Leave the drag offset in place; the exit carries the sheet on down.
+          scheduleOnRN(close);
+          return;
+        }
+        drag.set(withSpring(0, { ...spring.sheet, velocity: e.velocityY }));
+      },
+    }),
+    [isSheet, drag, lockedSV, close]
+  );
+  const pan = usePanGesture(panConfig);
 
   const scrimStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.get(), [0, 1], [0, 1], Extrapolation.CLAMP),
@@ -145,22 +154,32 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
     };
   });
 
-  const onCardLayout = (e: LayoutChangeEvent) => {
-    sheetH.set(e.nativeEvent.layout.height);
-  };
+  const onCardLayout = useCallback(
+    (e: LayoutChangeEvent) => {
+      sheetH.set(e.nativeEvent.layout.height);
+    },
+    [sheetH]
+  );
 
   return (
     <View style={{ flex: 1 }}>
       <Animated.View
         style={[StyleSheet.absoluteFill, { backgroundColor: color.forestScrim }, scrimStyle]}
       >
-        <Pressable style={{ flex: 1 }} onPress={dismiss} accessibilityLabel="Close" />
+        <Pressable
+          style={{ flex: 1 }}
+          onPress={dismiss}
+          accessibilityRole="button"
+          accessibilityLabel="Close"
+        />
       </Animated.View>
       <View
         pointerEvents="box-none"
         style={{ flex: 1, justifyContent: isSheet ? "flex-end" : "center" }}
       >
-        <Animated.View onLayout={onCardLayout} style={cardStyle}>
+        {/* flexShrink lets a tall sheet (or one lifted by the keyboard) give
+            up height to its scrolling body instead of running off-screen. */}
+        <Animated.View onLayout={onCardLayout} style={[styles.card, cardStyle]}>
           {children({ close, dragGesture: pan })}
         </Animated.View>
       </View>
@@ -169,6 +188,7 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
 }
 
 const styles = StyleSheet.create({
+  card: { flexShrink: 1 },
   grabberRow: { alignItems: "center", paddingTop: 2, paddingBottom: 10 },
   grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: "rgba(0,0,0,0.16)" },
 });

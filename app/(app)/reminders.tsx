@@ -1,6 +1,6 @@
 // Reminder / notification settings.
 import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import {
@@ -44,10 +44,16 @@ export default function RemindersScreen() {
       await setRemindersEnabled(true);
       setEnabled(true);
       try {
-        const meds = await store.meds.list();
-        await rescheduleAllReminders(meds);
-        toast("info", `Scheduled ${meds.length} reminder${meds.length === 1 ? "" : "s"}.`);
-      } catch (e) {
+        const count = await rescheduleAllReminders(await store.meds.list());
+        // A med can have several doses (and interval meds several dates), so
+        // count medications, not notifications.
+        toast(
+          "info",
+          count > 0
+            ? `Reminders on for ${count} medication${count === 1 ? "" : "s"}.`
+            : "Reminders on."
+        );
+      } catch {
         toast("error", "Couldn't schedule reminders.");
       }
     } else {

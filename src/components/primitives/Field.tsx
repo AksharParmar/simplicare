@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 import { useEffect, useState } from "react";
 import {
   StyleSheet,
@@ -6,9 +6,12 @@ import {
   TextInput,
   View,
   type KeyboardTypeOptions,
+  type TextInputInstance,
   type TextInputProps,
 } from "react-native";
 import Animated, {
+  FadeIn,
+  FadeOut,
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
@@ -27,6 +30,19 @@ type Props = {
   autoCapitalize?: TextInputProps["autoCapitalize"];
   autoComplete?: TextInputProps["autoComplete"];
   textContentType?: TextInputProps["textContentType"];
+  // Defaults to off for emails and passwords, on otherwise. Turn it off for
+  // anything the keyboard shouldn't "fix" (drug names, dosages).
+  autoCorrect?: boolean;
+  spellCheck?: boolean;
+  returnKeyType?: TextInputProps["returnKeyType"];
+  onSubmitEditing?: () => void;
+  // "submit" keeps the keyboard up when the return key moves to the next field.
+  submitBehavior?: TextInputProps["submitBehavior"];
+  inputRef?: Ref<TextInputInstance>;
+  autoFocus?: boolean;
+  // Defaults to `label`.
+  accessibilityLabel?: string;
+  accessibilityHint?: string;
   glass?: boolean;
   right?: ReactNode;
   multiline?: boolean;
@@ -43,11 +59,22 @@ export function Field({
   autoCapitalize = "none",
   autoComplete,
   textContentType,
+  autoCorrect,
+  spellCheck,
+  returnKeyType,
+  onSubmitEditing,
+  submitBehavior,
+  inputRef,
+  autoFocus,
+  accessibilityLabel,
+  accessibilityHint,
   glass = false,
   right,
   multiline = false,
   editable = true,
 }: Props) {
+  const credential = secureTextEntry || keyboardType === "email-address";
+  const correct = autoCorrect ?? !credential;
   const [focused, setFocused] = useState(false);
 
   const labelColor = glass ? color.whiteAlpha.a70 : color.gray;
@@ -72,7 +99,12 @@ export function Field({
 
   return (
     <View>
-      <Text style={{ fontFamily: font.regular, fontSize: 13, color: labelColor, marginBottom: 7 }}>
+      {/* The input announces the label itself; don't read it twice. */}
+      <Text
+        accessibilityElementsHidden
+        importantForAccessibility="no"
+        style={{ fontFamily: font.regular, fontSize: 13, color: labelColor, marginBottom: 7 }}
+      >
         {label}
       </Text>
       <View>
@@ -86,6 +118,7 @@ export function Field({
         />
         <Animated.View style={[styles.wrap, { backgroundColor }, borderStyle]}>
           <TextInput
+            ref={inputRef}
             value={value}
             onChangeText={onChangeText}
             onFocus={() => setFocused(true)}
@@ -97,6 +130,14 @@ export function Field({
             autoCapitalize={autoCapitalize}
             autoComplete={autoComplete}
             textContentType={textContentType}
+            autoCorrect={correct}
+            spellCheck={spellCheck ?? correct}
+            returnKeyType={returnKeyType}
+            onSubmitEditing={onSubmitEditing}
+            submitBehavior={submitBehavior}
+            autoFocus={autoFocus}
+            accessibilityLabel={accessibilityLabel ?? label}
+            accessibilityHint={accessibilityHint}
             multiline={multiline}
             editable={editable}
             style={{
@@ -113,6 +154,32 @@ export function Field({
           {right ? <View style={{ paddingRight: 12 }}>{right}</View> : null}
         </Animated.View>
       </View>
+    </View>
+  );
+}
+
+// A form-level error line. It always reserves one line of height, so the
+// message appearing doesn't shove the button below it out from under the
+// user's finger; it fades in and out instead of popping.
+export function FormError({ message, glass = false }: { message: string | null; glass?: boolean }) {
+  return (
+    <View style={{ minHeight: 18 }}>
+      {message ? (
+        <Animated.Text
+          entering={FadeIn.duration(160)}
+          exiting={FadeOut.duration(120)}
+          accessibilityRole="alert"
+          accessibilityLiveRegion="polite"
+          style={{
+            fontFamily: font.regular,
+            fontSize: 13,
+            lineHeight: 18,
+            color: glass ? "#FFC1B5" : color.danger,
+          }}
+        >
+          {message}
+        </Animated.Text>
+      ) : null}
     </View>
   );
 }

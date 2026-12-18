@@ -46,7 +46,11 @@ export const ADD_ACTION_LABELS: Record<AddAction, string> = {
   scan: "Scan",
 };
 
-export const DEFAULT_ADD_ACTION: AddAction = "scan";
+// Used until the user picks one. Label scanning is cloud-only, so a guest's
+// "+" would only reach a sign-in gate: guests default to manual entry.
+export function defaultAddAction(isLocal: boolean): AddAction {
+  return isLocal ? "manual" : "scan";
+}
 
 // How the My Medications calendar renders. "agenda" = time-sorted lists,
 // "grid" = Google-Calendar hour rows, "hybrid" = month grid + per-day grid.
@@ -91,23 +95,29 @@ export async function setCalendarRange(range: CalendarRange): Promise<void> {
 
 // In-memory mirror of the add-action pref so the "+" button can navigate on
 // the frame it's released instead of waiting on an encrypted storage read.
-let addActionCache: AddAction | null = null;
+// Only an explicit choice is stored; null means "never chosen" (the default
+// then depends on the account kind, see defaultAddAction). undefined = not
+// read from storage yet.
+let addActionCache: AddAction | null | undefined;
 const addActionListeners = new Set<(a: AddAction) => void>();
 
-export async function getAddAction(): Promise<AddAction> {
-  if (addActionCache) return addActionCache;
-  addActionCache = await storage.get<AddAction>(KEY_ADD_ACTION, DEFAULT_ADD_ACTION);
-  return addActionCache;
+export async function getSavedAddAction(): Promise<AddAction | null> {
+  if (addActionCache === undefined) {
+    const stored = await storage.get<AddAction | null>(KEY_ADD_ACTION, null);
+    // A choice made while the read was in flight wins.
+    if (addActionCache === undefined) addActionCache = stored;
+  }
+  return addActionCache ?? null;
+}
+
+export function peekSavedAddAction(): AddAction | null {
+  return addActionCache ?? null;
 }
 
 export async function setAddAction(action: AddAction): Promise<void> {
   addActionCache = action;
   addActionListeners.forEach((l) => l(action));
   await storage.set<AddAction>(KEY_ADD_ACTION, action);
-}
-
-export function peekAddAction(): AddAction {
-  return addActionCache ?? DEFAULT_ADD_ACTION;
 }
 
 export function subscribeAddAction(listener: (a: AddAction) => void): () => void {

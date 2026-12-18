@@ -390,7 +390,12 @@ function HistoryDrawer({
             <Animated.View
               style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.45)" }, backdropStyle]}
             >
-              <Pressable style={{ flex: 1 }} onPress={onClose} />
+              <Pressable
+                style={{ flex: 1 }}
+                onPress={onClose}
+                accessibilityRole="button"
+                accessibilityLabel="Close chat history"
+              />
             </Animated.View>
             <Animated.View
               style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: drawerWidth }, panelStyle]}
@@ -610,6 +615,8 @@ export default function AIChatScreen() {
                   onPressIn={historyPress.onPressIn}
                   onPressOut={historyPress.onPressOut}
                   hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityLabel="Chat history"
                   style={({ pressed }) => ({
                     width: 38,
                     height: 38,
@@ -756,6 +763,9 @@ export default function AIChatScreen() {
                 onPressIn={sendPress.onPressIn}
                 onPressOut={sendPress.onPressOut}
                 disabled={!canSend}
+                accessibilityRole="button"
+                accessibilityLabel="Send"
+                accessibilityState={{ disabled: !canSend }}
               >
                 <Animated.View
                   style={[
@@ -789,7 +799,12 @@ export default function AIChatScreen() {
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
               <Text style={{ fontFamily: font.serif, fontSize: 24, color: "#fff" }}>Your chats</Text>
-              <Pressable onPress={closeHistory} hitSlop={10}>
+              <Pressable
+                onPress={closeHistory}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel="Close chat history"
+              >
                 <Icon name="X" size={20} color="rgba(255,255,255,0.7)" />
               </Pressable>
             </View>
@@ -881,7 +896,12 @@ export default function AIChatScreen() {
                           {relTime(s.updatedAt)} · deletes in {daysUntilExpiry(s)}d
                         </Text>
                       </View>
-                      <Pressable onPress={() => removeSession(s.id)} hitSlop={8}>
+                      <Pressable
+                        onPress={() => removeSession(s.id)}
+                        hitSlop={8}
+                        accessibilityRole="button"
+                        accessibilityLabel="Delete chat"
+                      >
                         <Icon name="Trash2" size={15} color="rgba(255,255,255,0.45)" />
                       </Pressable>
                     </Pressable>

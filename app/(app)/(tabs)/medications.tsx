@@ -66,7 +66,12 @@ function DeleteAction({ progress, onPress }: { progress: SharedValue<number>; on
     transform: [{ scale: interpolate(progress.get(), [0, 1], [0.6, 1], Extrapolation.CLAMP) }],
   }));
   return (
-    <Pressable onPress={onPress} style={styles.deleteAction} accessibilityLabel="Delete">
+    <Pressable
+      onPress={onPress}
+      style={styles.deleteAction}
+      accessibilityRole="button"
+      accessibilityLabel="Delete"
+    >
       <Animated.View style={[{ alignItems: "center", gap: 3 }, contentStyle]}>
         <Icon name="Trash2" size={20} color="#fff" />
         <Text style={styles.deleteLabel}>Delete</Text>
@@ -104,6 +109,12 @@ function SwipeRow({
     >
       <Pressable
         onPress={onOpen}
+        accessibilityRole="button"
+        // Swiping isn't discoverable with a screen reader; offer Delete as an action.
+        accessibilityActions={[{ name: "delete", label: "Delete" }]}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "delete") onDelete();
+        }}
         style={({ pressed }) => [
           styles.row,
           !first && styles.rowDivider,

@@ -3,6 +3,7 @@ import Animated from "react-native-reanimated";
 import { usePressScale } from "../../hooks/usePressScale";
 import { pressScale } from "../../theme/motion";
 import { color, font } from "../../theme/tokens";
+import { haptic } from "../../utils/haptics";
 import { Check } from "../primitives/Check";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
@@ -12,14 +13,18 @@ type Props = {
   name: string;
   dose: string;
   time: string;
+  // The dose's time today has already passed — shown as a quiet "overdue" note.
+  overdue?: boolean;
   // Tapping the card body opens the medication.
   onOpen?: () => void;
   // Marks this dose taken straight from the hero card.
   onTake?: () => void;
 };
 
-export function NextDoseCard({ name, dose, time, onOpen, onTake }: Props) {
+export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Props) {
   const press = usePressScale(pressScale.card);
+  // Softened danger tone: enough to notice, not an alarm.
+  const timeColor = overdue ? color.danger : color.teal;
   return (
     <Animated.View style={[{ marginTop: 20 }, press.style]}>
       <Pressable
@@ -28,7 +33,8 @@ export function NextDoseCard({ name, dose, time, onOpen, onTake }: Props) {
         onPressOut={press.onPressOut}
         disabled={!onOpen}
         accessibilityRole="button"
-        accessibilityLabel={`Next dose: ${name}, ${dose}, at ${time}`}
+        accessibilityLabel={`Next dose: ${name}, ${dose}, at ${time}${overdue ? ", overdue" : ""}`}
+        accessibilityHint={onOpen ? "Opens medication details" : undefined}
       >
         <GlassCard
           variant="glassLight"
@@ -61,15 +67,33 @@ export function NextDoseCard({ name, dose, time, onOpen, onTake }: Props) {
                 {dose}
               </Text>
               <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>·</Text>
-              <Icon name="Clock" size={13} color={color.teal} strokeWidth={1.8} />
-              <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.teal }}>{time}</Text>
+              <Icon name="Clock" size={13} color={timeColor} strokeWidth={1.8} />
+              <Text style={{ fontFamily: font.medium, fontSize: 13, color: timeColor, opacity: overdue ? 0.85 : 1 }}>
+                {time}
+              </Text>
+              {overdue ? (
+                <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.danger, opacity: 0.75 }}>
+                  · overdue
+                </Text>
+              ) : null}
             </View>
           </View>
           {onTake ? (
-            <View style={{ alignItems: "center", gap: 4 }}>
-              <Check done={false} onPress={onTake} size={40} />
+            // Own pressable (Check has no label prop) so screen readers hear
+            // what this does rather than an unnamed checkbox.
+            <Pressable
+              onPress={() => {
+                haptic.success();
+                onTake();
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={`Mark ${name} taken`}
+              style={{ alignItems: "center", gap: 4 }}
+            >
+              <Check done={false} size={40} />
               <Text style={{ fontFamily: font.medium, fontSize: 11, color: color.teal }}>Take</Text>
-            </View>
+            </Pressable>
           ) : null}
         </GlassCard>
       </Pressable>

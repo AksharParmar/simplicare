@@ -17,9 +17,17 @@ type Props = {
   onPress?: () => void;
   size?: number;
   accent?: string;
+  // What's being checked off, e.g. "Metformin 8:00 AM" (read with the state).
+  accessibilityLabel?: string;
 };
 
-export function Check({ done, onPress, size = 26, accent = color.teal }: Props) {
+export function Check({
+  done,
+  onPress,
+  size = 26,
+  accent = color.teal,
+  accessibilityLabel,
+}: Props) {
   const fill = useSharedValue(done ? 1 : 0);
   const pop = useSharedValue(1);
   const mounted = useRef(false);
@@ -63,7 +71,17 @@ export function Check({ done, onPress, size = 26, accent = color.teal }: Props) 
     </Animated.View>
   );
 
-  if (!onPress) return <View>{circle}</View>;
+  if (!onPress) {
+    return (
+      <View
+        accessible={!!accessibilityLabel}
+        accessibilityLabel={accessibilityLabel}
+        accessibilityState={{ checked: done }}
+      >
+        {circle}
+      </View>
+    );
+  }
   return (
     <Pressable
       onPress={() => {
@@ -74,6 +92,7 @@ export function Check({ done, onPress, size = 26, accent = color.teal }: Props) 
       hitSlop={10}
       accessibilityRole="checkbox"
       accessibilityState={{ checked: done }}
+      accessibilityLabel={accessibilityLabel}
     >
       {circle}
     </Pressable>

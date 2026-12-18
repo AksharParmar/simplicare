@@ -11,7 +11,14 @@ import Animated, {
   withSpring,
 } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
-import { type Medication, toMedication } from "../../../../lib/api/medications";
+import {
+  indexTaken,
+  type Medication,
+  outcomeOf,
+  type TakenIndex,
+  tallyDay,
+  toMedication,
+} from "../../../../lib/api/medications";
 import { useStore } from "../../../../lib/store";
 import { LightBackground } from "../../../../src/components/layout/LightBackground";
 import { NavHeader } from "../../../../src/components/layout/NavHeader";
@@ -23,8 +30,18 @@ import { usePressScale } from "../../../../src/hooks/usePressScale";
 import { pressScale, spring } from "../../../../src/theme/motion";
 import { color, font } from "../../../../src/theme/tokens";
 import { haptic } from "../../../../src/utils/haptics";
+import { formatHHmmTo12h } from "../../../../src/utils/time";
 
-type DayMark = "taken" | "missed" | "future";
+// "none" = nothing scheduled that day (before the med existed, or an interval
+// off day); "future" also covers today while doses are still pending.
+type DayMark = "taken" | "missed" | "future" | "none";
+
+const MARK_WORDS: Record<DayMark, string> = {
+  taken: "taken",
+  missed: "missed",
+  future: "not yet",
+  none: "nothing scheduled",
+};
 
 const WEEK_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
 
@@ -33,7 +50,7 @@ const GRAPH_H = 56;
 // One bar: grows up from nothing on first show, a beat after its left
 // neighbour, and glides to a new height if the week's data changes.
 function Bar({ mark, index }: { mark: DayMark; index: number }) {
-  const target = mark === "taken" ? 1 : 0.42;
+  const target = mark === "taken" ? 1 : mark === "none" ? 0.1 : 0.42;
   const h = useSharedValue(0);
   useEffect(() => {
     h.set(withDelay(index * 45, withSpring(target, spring.snappy)));
@@ -59,8 +76,15 @@ function Bar({ mark, index }: { mark: DayMark; index: number }) {
 }
 
 function MiniGraph({ days }: { days: DayMark[] }) {
+  const summary = days
+    .map((d, i) => `${dayjs().day(i).format("dddd")}: ${MARK_WORDS[d]}`)
+    .join(", ");
   return (
-    <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", height: GRAPH_H }}>
+    <View
+      style={{ flexDirection: "row", gap: 8, alignItems: "flex-end", height: GRAPH_H }}
+      accessible
+      accessibilityLabel={summary}
+    >
       {days.map((d, i) => (
         <Bar key={i} mark={d} index={i} />
       ))}
@@ -86,23 +110,31 @@ function DetailSkeleton() {
   );
 }
 
+type Week = { marks: DayMark[]; percent: number | null; todayIdx: number };
+
 // Build this medication's taken/missed marks for the current week (Sunday-first,
-// matching the home strip and adherence calendar). Future days are left neutral
-// and excluded from the percentage so a fresh week doesn't read as "missed".
-function buildWeek(takenDates: Set<string>): { marks: DayMark[]; percent: number; todayIdx: number } {
+// matching the home strip and adherence calendar), using the same per-day rule
+// as those screens. Days before the med existed, interval off days and future
+// days are neutral. The percentage is doses taken / doses scheduled so far this
+// week (today included), or null when nothing has been scheduled yet.
+function buildWeek(med: Medication, index: TakenIndex): Week {
   const start = dayjs().startOf("week");
   const todayIdx = dayjs().diff(start, "day");
   const marks: DayMark[] = [];
+  let scheduled = 0;
   let taken = 0;
   for (let i = 0; i < 7; i++) {
-    const ymd = start.add(i, "day").format("YYYY-MM-DD");
-    if (i > todayIdx) marks.push("future");
-    else if (takenDates.has(ymd)) {
-      marks.push("taken");
-      taken += 1;
-    } else marks.push("missed");
+    if (i > todayIdx) {
+      marks.push("future");
+      continue;
+    }
+    const tally = tallyDay([med], start.add(i, "day"), index);
+    scheduled += tally.scheduled;
+    taken += Math.min(tally.taken, tally.scheduled);
+    const outcome = outcomeOf(tally);
+    marks.push(i === todayIdx && outcome === "missed" ? "future" : outcome);
   }
-  const percent = Math.round((taken / (todayIdx + 1)) * 100);
+  const percent = scheduled ? Math.round((taken / scheduled) * 100) : null;
   return { marks, percent, todayIdx };
 }
 
@@ -115,9 +147,9 @@ export default function MedicationDetail() {
   // Only the first (cold) load shows a placeholder; refreshes on focus (e.g.
   // back from Edit) update the content in place instead of blanking it.
   const [med, setMed] = useState<Medication | null>(null);
-  const [week, setWeek] = useState<{ marks: DayMark[]; percent: number; todayIdx: number }>({
+  const [week, setWeek] = useState<Week>({
     marks: ["future", "future", "future", "future", "future", "future", "future"],
-    percent: 0,
+    percent: null,
     todayIdx: dayjs().day(),
   });
 
@@ -128,12 +160,10 @@ export default function MedicationDetail() {
     const from = start.format("YYYY-MM-DD");
     const to = start.add(6, "day").format("YYYY-MM-DD");
     const adh = await store.adherence.listForWindow(from, to);
-    const takenDates = new Set(
-      adh.filter((a) => a.taken && a.medId === params.id).map((a) => a.date)
-    );
+    const m = toMedication(doc, false);
     // Set together so the graph's first render already has this week's data.
-    setWeek(buildWeek(takenDates));
-    setMed(toMedication(doc, false));
+    setWeek(buildWeek(m, indexTaken(adh.filter((a) => a.medId === params.id))));
+    setMed(m);
   }, [params.id, store]);
 
   useFocusEffect(useCallback(() => { load(); }, [load]));
@@ -212,9 +242,12 @@ export default function MedicationDetail() {
           <View style={{ flexDirection: "row", gap: 10, marginTop: 16, flexWrap: "wrap" }}>
             <Pill>{med.dose}</Pill>
             <Pill tone="sage">{med.freq}</Pill>
-            <Pill leftIcon={<Icon name="Clock" size={13} color={color.forest} strokeWidth={1.8} />}>
-              {med.time}
-            </Pill>
+            {/* One pill per dose time, so twice/3× daily meds show every time. */}
+            {med.times.map((t, i) => (
+              <Pill key={`${t}-${i}`} leftIcon={<Icon name="Clock" size={13} color={color.forest} strokeWidth={1.8} />}>
+                {formatHHmmTo12h(t)}
+              </Pill>
+            ))}
           </View>
 
           {med.note ? (
@@ -230,7 +263,7 @@ export default function MedicationDetail() {
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
               <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
               <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.teal }}>
-                {week.percent}% taken
+                {week.percent === null ? "Nothing due yet" : `${week.percent}% taken`}
               </Text>
             </View>
             <MiniGraph days={week.marks} />

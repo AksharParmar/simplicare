@@ -1,15 +1,26 @@
 // Email/password sign-in.
 import { useRouter } from "expo-router";
-import { useState } from "react";
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from "react-native";
+import { useRef, useState } from "react";
+import {
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  ScrollView,
+  Text,
+  type TextInputInstance,
+  View,
+} from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
-import { Field } from "../../src/components/primitives/Field";
+import { Field, FormError } from "../../src/components/primitives/Field";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { color, font } from "../../src/theme/tokens";
+
+// Basic RFC-ish email shape check — catches typos/junk without being strict.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInScreen() {
   const router = useRouter();
@@ -19,11 +30,26 @@ export default function SignInScreen() {
   const [password, setPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const emailRef = useRef<TextInputInstance>(null);
+  const passwordRef = useRef<TextInputInstance>(null);
+
+  // Fixing a field clears the message about it.
+  const edited = (set: (v: string) => void) => (v: string) => {
+    set(v);
+    setError(null);
+  };
 
   const onSubmit = async () => {
+    if (submitting) return;
     setError(null);
     if (!email.trim() || !password) {
+      (email.trim() ? passwordRef : emailRef).current?.focus();
       setError("Enter your email and password.");
+      return;
+    }
+    if (!EMAIL_RE.test(email.trim())) {
+      emailRef.current?.focus();
+      setError("Please enter a valid email address.");
       return;
     }
     setSubmitting(true);
@@ -41,6 +67,7 @@ export default function SignInScreen() {
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={{ paddingHorizontal: 26, paddingTop: 12, paddingBottom: 40 }}
           >
             <NavHeader
@@ -77,23 +104,34 @@ export default function SignInScreen() {
                 glass
                 label="Email address"
                 value={email}
-                onChangeText={setEmail}
+                onChangeText={edited(setEmail)}
                 placeholder="you@example.com"
                 keyboardType="email-address"
                 textContentType="emailAddress"
                 autoComplete="email"
+                inputRef={emailRef}
+                returnKeyType="next"
+                submitBehavior="submit"
+                onSubmitEditing={() => passwordRef.current?.focus()}
               />
               <Field
                 glass
                 label="Password"
                 value={password}
-                onChangeText={setPassword}
-                placeholder="••••••••"
+                onChangeText={edited(setPassword)}
+                placeholder="Your password"
                 secureTextEntry
                 textContentType="password"
                 autoComplete="password"
+                inputRef={passwordRef}
+                returnKeyType="go"
+                onSubmitEditing={onSubmit}
               />
-              <Pressable onPress={() => router.push("/(auth)/forgot-password" as never)} hitSlop={6}>
+              <Pressable
+                onPress={() => router.push("/(auth)/forgot-password" as never)}
+                hitSlop={6}
+                accessibilityRole="link"
+              >
                 <Text
                   style={{
                     fontFamily: font.regular,
@@ -107,19 +145,9 @@ export default function SignInScreen() {
                 </Text>
               </Pressable>
 
-              {error ? (
-                <Text
-                  style={{
-                    fontFamily: font.regular,
-                    fontSize: 13,
-                    color: "#FFC1B5",
-                  }}
-                >
-                  {error}
-                </Text>
-              ) : null}
+              <FormError glass message={error} />
 
-              <Button onPress={onSubmit} loading={submitting} style={{ marginTop: 6 }}>
+              <Button onPress={onSubmit} loading={submitting}>
                 Sign in
               </Button>
 
@@ -131,7 +159,11 @@ export default function SignInScreen() {
                 <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a70 }}>
                   New here?{" "}
                 </Text>
-                <Pressable onPress={() => router.replace("/(auth)/sign-up" as never)} hitSlop={6}>
+                <Pressable
+                  onPress={() => router.replace("/(auth)/sign-up" as never)}
+                  hitSlop={6}
+                  accessibilityRole="link"
+                >
                   <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.sage }}>
                     Create an account
                   </Text>
@@ -141,6 +173,7 @@ export default function SignInScreen() {
               <Pressable
                 onPress={() => router.replace("/(auth)/local-setup" as never)}
                 hitSlop={6}
+                accessibilityRole="link"
                 style={{ marginTop: 8 }}
               >
                 <Text

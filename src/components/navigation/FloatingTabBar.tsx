@@ -1,4 +1,4 @@
-import { useRouter } from "expo-router";
+import { useIsFocused, useRouter } from "expo-router";
 import type { BottomTabBarProps } from "expo-router/tabs";
 import { useEffect, useState } from "react";
 import { Platform, Pressable, View, type LayoutChangeEvent } from "react-native";
@@ -10,16 +10,19 @@ import Animated, {
   useSharedValue,
   withSpring,
 } from "react-native-reanimated";
+import { useAuth } from "../../../lib/auth-context";
 import { usePressScale } from "../../hooks/usePressScale";
 import { pressScale, spring } from "../../theme/motion";
 import { color, font, shadow } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import {
   type AddAction,
-  getAddAction,
-  peekAddAction,
+  defaultAddAction,
+  getSavedAddAction,
+  peekSavedAddAction,
   subscribeAddAction,
 } from "../../utils/profile-prefs";
+import { setToastBottomClearance } from "../feature/Toast";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon, type IconName } from "../primitives/Icon";
 
@@ -46,13 +49,15 @@ function slotX(i: number, slotW: number) {
 }
 
 // Keeps the "+" destination in memory so the press navigates immediately.
+// Without an explicit choice, guests get Manual (they can't scan).
 function useAddAction(): AddAction {
-  const [action, setAction] = useState<AddAction>(peekAddAction);
+  const { isLocal } = useAuth();
+  const [saved, setSaved] = useState<AddAction | null>(peekSavedAddAction);
   useEffect(() => {
-    getAddAction().then(setAction);
-    return subscribeAddAction(setAction);
+    getSavedAddAction().then(setSaved);
+    return subscribeAddAction(setSaved);
   }, []);
-  return action;
+  return saved ?? defaultAddAction(isLocal);
 }
 
 function TabItem({
@@ -149,6 +154,15 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   // iOS keeps the original fixed offset.
   const bottomOffset = Platform.OS === "android" ? Math.max(24, insets.bottom + 12) : 24;
 
+  // Toasts float above the bar while the tabs are on screen (not while a
+  // detail/settings page is pushed over them).
+  const tabsFocused = useIsFocused();
+  useEffect(() => {
+    if (!tabsFocused) return;
+    setToastBottomClearance(bottomOffset + BAR_HEIGHT);
+    return () => setToastBottomClearance(0);
+  }, [tabsFocused, bottomOffset]);
+
   const onTab = (key: TabKey) => {
     const route = state.routes.find((r) => r.name === key);
     if (!route) return;
@@ -181,6 +195,7 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   return (
     <View
       pointerEvents="box-none"
+      accessibilityRole="tablist"
       style={{
         position: "absolute",
         left: 16,

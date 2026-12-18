@@ -1,5 +1,5 @@
 // Home: today's doses + the 'This week' adherence strip.
-import dayjs from "dayjs";
+import dayjs, { type Dayjs } from "dayjs";
 import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -12,11 +12,22 @@ import {
   Text,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../lib/auth-context";
 import { useStore } from "../../../lib/store";
-import { type Dose, expandDosesForDate, sortByTime, toMedication } from "../../../lib/api/medications";
+import {
+  type Dose,
+  earliestCreatedDay,
+  expandDosesForDate,
+  indexTaken,
+  type Medication,
+  outcomeOf,
+  sortByTime,
+  type TakenIndex,
+  tallyDay,
+  toMedication,
+} from "../../../lib/api/medications";
 import { AdherenceStrip, type DayState } from "../../../src/components/feature/AdherenceStrip";
 import { MedRow } from "../../../src/components/feature/MedRow";
 import { AllDoneCard, NextDoseCard } from "../../../src/components/feature/NextDoseCard";
@@ -33,11 +44,44 @@ import { type BucketKey, bucketIcon, greetingFor, todayLabel } from "../../../sr
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 
-// Cards that come and go (next dose ↔ all done) cross-fade while the list
-// below glides instead of jumping.
-const glide = LinearTransition.springify().damping(24).stiffness(240);
-// First paint only: sections rise in, a beat apart.
+// First paint only: sections rise in, a beat apart. There are deliberately no
+// layout transitions on this list: when a med is deleted, springy layout
+// glides left sections and cards overlapping for a moment while they settled.
 const rise = (i: number) => FadeInDown.duration(380).delay(i * 70);
+
+// How far back the streak looks. Never further than the first med's creation.
+const STREAK_LOOKBACK_DAYS = 90;
+
+// Everything in the week strip and streak except today, which is derived
+// live from today's doses so checking the last one updates both at once.
+type History = {
+  // Sunday-first; today's slot holds "today" as a placeholder.
+  states: DayState[];
+  todayIdx: number;
+  // Consecutive fully-taken days ending yesterday. Days with nothing
+  // scheduled are skipped (they neither extend nor break the run).
+  runBeforeToday: number;
+};
+
+function buildHistory(meds: Medication[], index: TakenIndex, from: Dayjs): History {
+  const today = dayjs().startOf("day");
+  const start = today.startOf("week");
+  const todayIdx = today.diff(start, "day");
+  const states: DayState[] = [];
+  for (let i = 0; i < 7; i++) {
+    const date = start.add(i, "day");
+    if (i === todayIdx) states.push("today");
+    else if (i > todayIdx) states.push("upcoming");
+    else states.push(outcomeOf(tallyDay(meds, date, index)));
+  }
+  let run = 0;
+  for (let d = today.subtract(1, "day"); !d.isBefore(from, "day"); d = d.subtract(1, "day")) {
+    const outcome = outcomeOf(tallyDay(meds, d, index));
+    if (outcome === "missed") break;
+    if (outcome === "taken") run += 1;
+  }
+  return { states, todayIdx, runBeforeToday: run };
+}
 
 export default function HomeScreen() {
   const { user } = useAuth();
@@ -53,16 +97,17 @@ export default function HomeScreen() {
   // Re-tapping the Home tab scrolls back to the top.
   useScrollToTop(scrollRef);
   const avatarPress = usePressScale(pressScale.icon);
-  const [weekStates, setWeekStates] = useState<DayState[]>([
-    "upcoming",
-    "upcoming",
-    "upcoming",
-    "upcoming",
-    "upcoming",
-    "upcoming",
-    "upcoming",
-  ]);
-  const [streak, setStreak] = useState(0);
+  const [history, setHistory] = useState<History>({
+    states: ["upcoming", "upcoming", "upcoming", "upcoming", "upcoming", "upcoming", "upcoming"],
+    todayIdx: dayjs().day(),
+    runBeforeToday: 0,
+  });
+  // Ticks each minute so the next-dose card notices when its time passes.
+  const [nowHHmm, setNowHHmm] = useState(() => dayjs().format("HH:mm"));
+  useEffect(() => {
+    const id = setInterval(() => setNowHHmm(dayjs().format("HH:mm")), 60_000);
+    return () => clearInterval(id);
+  }, []);
 
   const todayYMD = dayjs().format("YYYY-MM-DD");
   const { uri: photoUri, refresh: refreshPhoto } = useProfilePhoto();
@@ -70,23 +115,30 @@ export default function HomeScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const [docs, todayAdherence] = await Promise.all([
-        store.meds.list(),
-        store.adherence.listForDate(todayYMD),
-      ]);
+      const docs = await store.meds.list();
+      const meds = sortByTime(docs.map((d) => toMedication(d, false)));
+      // One fetch covers today, this week and the streak lookback — but never
+      // reaches before the first med existed (those days are neutral anyway).
+      const today = dayjs().startOf("day");
+      let from = today.subtract(STREAK_LOOKBACK_DAYS, "day");
+      const earliest = earliestCreatedDay(meds);
+      if (earliest && earliest.isAfter(from)) from = earliest;
+      const weekStart = today.startOf("week");
+      if (weekStart.isBefore(from)) from = weekStart;
+      const window = await store.adherence.listForWindow(from.format("YYYY-MM-DD"), todayYMD);
       // Per-dose taken state, keyed `${medId}@${time}` (matches Dose.key).
       const takenSet = new Set(
-        todayAdherence.filter((a) => a.taken).map((a) => `${a.medId}@${a.time ?? ""}`)
+        window
+          .filter((a) => a.taken && a.date === todayYMD)
+          .map((a) => `${a.medId}@${a.time ?? ""}`)
       );
-      const meds = sortByTime(docs.map((d) => toMedication(d, false)));
       // Only meds whose interval lands on today (daily meds always qualify).
-      const allDoses = expandDosesForDate(meds, dayjs()).map((d) => ({
+      const allDoses = expandDosesForDate(meds, today).map((d) => ({
         ...d,
         taken: takenSet.has(d.key),
       }));
       setDoses(allDoses);
-
-      await loadWeek(allDoses.length);
+      setHistory(buildHistory(meds, indexTaken(window), from));
     } finally {
       setLoaded(true);
     }
@@ -101,35 +153,6 @@ export default function HomeScreen() {
     }
   }, [load]);
 
-  const loadWeek = async (doseCount: number) => {
-    const from = dayjs().startOf("week").format("YYYY-MM-DD");
-    const to = dayjs().endOf("week").format("YYYY-MM-DD");
-    const window = await store.adherence.listForWindow(from, to);
-
-    const byDate: Record<string, { taken: number }> = {};
-    window.forEach((a) => {
-      if (!a.taken) return;
-      byDate[a.date] = byDate[a.date] ?? { taken: 0 };
-      byDate[a.date].taken += 1;
-    });
-
-    const start = dayjs().startOf("week");
-    const todayIdx = dayjs().diff(start, "day");
-    const states: DayState[] = [];
-    let s = 0;
-    for (let i = 0; i < 7; i++) {
-      const date = start.add(i, "day");
-      if (i === todayIdx) states.push("today");
-      else if (i > todayIdx) states.push("upcoming");
-      else if ((byDate[date.format("YYYY-MM-DD")]?.taken ?? 0) >= Math.max(1, Math.floor(doseCount / 2))) {
-        states.push("taken");
-        s += 1;
-      } else states.push("missed");
-    }
-    setWeekStates(states);
-    setStreak(s);
-  };
-
   useEffect(() => {
     load();
   }, [load]);
@@ -140,6 +163,16 @@ export default function HomeScreen() {
 
   const totalTaken = useMemo(() => doses.filter((d) => d.taken).length, [doses]);
   const next = useMemo(() => doses.find((d) => !d.taken), [doses]);
+  // Today counts (strip + streak) once every dose scheduled today is taken.
+  const todayDone = doses.length > 0 && totalTaken === doses.length;
+  const weekStates = useMemo(
+    () =>
+      history.states.map((s, i): DayState =>
+        i === history.todayIdx ? (todayDone ? "taken" : "today") : s
+      ),
+    [history, todayDone]
+  );
+  const streak = history.runBeforeToday + (todayDone ? 1 : 0);
 
   const onToggle = async (dose: Dose & { taken: boolean }) => {
     if (!user) return;
@@ -248,38 +281,32 @@ export default function HomeScreen() {
           {!loaded ? null : (
             <>
               {doses.length > 0 || streak > 0 ? (
-                <Animated.View entering={rise(1)} layout={glide}>
+                <Animated.View entering={rise(1)}>
                   <AdherenceStrip
                     percent={percent}
                     streakDays={streak}
                     weekStates={weekStates}
+                    todayIdx={history.todayIdx}
                     onPress={() => router.push("/(app)/calendar" as never)}
                   />
                 </Animated.View>
               ) : null}
 
+              {/* Swaps fade in without an exit animation: an exiting card
+                  lingers as a ghost over whatever reflows into its place. */}
               {next ? (
-                <Animated.View
-                  key={next.key}
-                  entering={FadeIn.duration(260)}
-                  exiting={FadeOut.duration(160)}
-                  layout={glide}
-                >
+                <Animated.View key={next.key} entering={FadeIn.duration(260)}>
                   <NextDoseCard
                     name={next.med.name}
                     dose={next.med.dose}
                     time={next.timeLabel}
+                    overdue={next.timeHHmm < nowHHmm}
                     onOpen={() => router.push(`/(app)/medication/${next.med.id}` as never)}
                     onTake={() => onToggle(next)}
                   />
                 </Animated.View>
               ) : doses.length > 0 ? (
-                <Animated.View
-                  key="all-done"
-                  entering={FadeInDown.duration(320)}
-                  exiting={FadeOut.duration(160)}
-                  layout={glide}
-                >
+                <Animated.View key="all-done" entering={FadeInDown.duration(320)}>
                   <AllDoneCard count={doses.length} />
                 </Animated.View>
               ) : null}
@@ -298,7 +325,7 @@ export default function HomeScreen() {
               const items = doses.filter((d) => d.group === g);
               if (!items.length) return null;
               return (
-                <Animated.View key={g} entering={rise(gi + 2)} layout={glide}>
+                <Animated.View key={g} entering={rise(gi + 2)}>
                   <SectionLabel
                     leftIcon={<Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />}
                     style={{ paddingTop: 20 }}

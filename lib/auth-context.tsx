@@ -2,6 +2,7 @@
 import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { ID } from "react-native-appwrite";
+import { authErrorMessage } from "./api/cloud-errors";
 import { CHAT_FUNCTION_ID, account, functions } from "./appwrite";
 import { clearChatHistory } from "./chat-history";
 import { migrateLocalToCloud, type MigrationResult } from "./migration";
@@ -131,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(cloudUser(me));
       return { error: null, migration };
     } catch (err) {
-      return { error: readMessage(err, "An error occurred during sign up.") };
+      return { error: authErrorMessage(err, "sign-up") };
     }
   };
 
@@ -151,7 +152,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setUser(cloudUser(me));
       return null;
     } catch (err) {
-      return readMessage(err, "An error occurred during sign in.");
+      return authErrorMessage(err, "sign-in");
     }
   };
 
@@ -229,7 +230,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await account.createRecovery(email.trim().toLowerCase(), `${AUTH_LINK_BASE}/reset-password`);
       return null;
     } catch (err) {
-      return readMessage(err, "Could not send reset link.");
+      return authErrorMessage(err, "reset");
     }
   };
 
@@ -240,7 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await account.createVerification(`${AUTH_LINK_BASE}/verify-email`);
       return null;
     } catch (err) {
-      return readMessage(err, "Could not send verification email.");
+      return authErrorMessage(err, "verify");
     }
   };
 
@@ -263,13 +264,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
-}
-
-function readMessage(err: unknown, fallback: string): string {
-  if (err && typeof err === "object" && "message" in err && typeof (err as { message: unknown }).message === "string") {
-    return (err as { message: string }).message;
-  }
-  return fallback;
 }
 
 export function useAuth(): AuthContextType {
