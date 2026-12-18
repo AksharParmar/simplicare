@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -33,6 +34,10 @@ const fieldOut = FadeOut.duration(120);
 
 export default function QuickAdd() {
   const insets = useSafeAreaInsets();
+  const { height: windowH } = useWindowDimensions();
+  const bottomGap = Math.max(insets.bottom, 12);
+  // Keep the sheet clear of the status bar / Dynamic Island.
+  const maxSheetH = windowH - insets.top - 12 - bottomGap;
   const { user } = useAuth();
   const store = useStore();
   const [name, setName] = useState("");
@@ -103,7 +108,7 @@ export default function QuickAdd() {
             style={[
               styles.card,
               shadow.glassLight,
-              { marginBottom: Math.max(insets.bottom, 12), maxHeight: "92%" },
+              { marginBottom: bottomGap, maxHeight: maxSheetH },
             ]}
           >
             <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />

@@ -52,24 +52,27 @@ export function DoseTimes({ freq, times, onChange }: Props) {
           exiting={FadeOut.duration(120)}
           layout={rowLayout}
         >
-          <View
-            style={{
-              flexDirection: "row",
-              alignItems: "center",
-              justifyContent: "space-between",
-              marginBottom: 7,
-            }}
-          >
-            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
-              {labelFor(i, times.length)}
-            </Text>
-            {canRemove ? (
-              <Pressable onPress={() => removeAt(i)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Icon name="X" size={14} color={color.danger} />
-                <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.danger }}>Remove</Text>
-              </Pressable>
-            ) : null}
-          </View>
+          {/* A single time is already labelled by the parent ("Time"). */}
+          {times.length > 1 ? (
+            <View
+              style={{
+                flexDirection: "row",
+                alignItems: "center",
+                justifyContent: "space-between",
+                marginBottom: 7,
+              }}
+            >
+              <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
+                {labelFor(i, times.length)}
+              </Text>
+              {canRemove ? (
+                <Pressable onPress={() => removeAt(i)} hitSlop={8} style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <Icon name="X" size={14} color={color.danger} />
+                  <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.danger }}>Remove</Text>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
           <TimePicker value={t} onChange={(v) => setAt(i, v)} />
         </Animated.View>
       ))}
