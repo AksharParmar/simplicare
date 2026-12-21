@@ -59,6 +59,14 @@ export const font = {
   medium: "Inter_500Medium",
 } as const;
 
+// Size-specific tracking, Apple-style: display sizes tighten as they grow
+// (letters read too far apart otherwise), body stays at 0, tiny text opens up
+// slightly for legibility. Never one letterSpacing for every size.
+export function track(size: number): number {
+  const em = size >= 34 ? -0.015 : size >= 24 ? -0.01 : size >= 20 ? -0.005 : size <= 12 ? 0.01 : 0;
+  return Math.round(size * em * 100) / 100;
+}
+
 type TypeStyle = {
   fontFamily: string;
   fontSize: number;
@@ -71,13 +79,13 @@ export const type: Record<
   "hero" | "greet" | "h2" | "serif20" | "body" | "label" | "cap" | "section" | "button",
   TypeStyle
 > = {
-  hero: { fontFamily: font.serif, fontSize: 38, lineHeight: 40 },
-  greet: { fontFamily: font.serif, fontSize: 30, lineHeight: 33 },
-  h2: { fontFamily: font.serif, fontSize: 26, lineHeight: 29 },
-  serif20: { fontFamily: font.serif, fontSize: 20, lineHeight: 24 },
+  hero: { fontFamily: font.serif, fontSize: 38, lineHeight: 40, letterSpacing: track(38) },
+  greet: { fontFamily: font.serif, fontSize: 30, lineHeight: 33, letterSpacing: track(30) },
+  h2: { fontFamily: font.serif, fontSize: 26, lineHeight: 29, letterSpacing: track(26) },
+  serif20: { fontFamily: font.serif, fontSize: 20, lineHeight: 24, letterSpacing: track(20) },
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 22 },
   label: { fontFamily: font.regular, fontSize: 13, color: color.gray },
-  cap: { fontFamily: font.regular, fontSize: 12, color: color.gray },
+  cap: { fontFamily: font.regular, fontSize: 12, letterSpacing: track(12), color: color.gray },
   section: {
     fontFamily: font.medium,
     fontSize: 11,
