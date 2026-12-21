@@ -56,6 +56,11 @@ export async function migrateLocalToCloud(cloudUserId: string): Promise<Migratio
         timeOfDayISO: m.timeOfDayISO,
         note: m.note,
         notify: m.notify,
+        kind: m.kind,
+        asNeeded: m.asNeeded,
+        endDate: m.endDate,
+        weekdays: m.weekdays,
+        followUp: m.followUp,
         createdAt: m.createdAt,
       });
       newMedId = created.$id;

@@ -1,5 +1,8 @@
 // Streak & stats: the current and best streak, adherence over a chosen range,
-// and which medication is slipping. Same day rules as Home and the calendar.
+// and which item is slipping. Same day rules as Home and the calendar. When
+// someone tracks both kinds, the streak and range numbers follow medications
+// only and supplements get their own gentler card, so a skipped supplement
+// never lowers a medication number.
 import dayjs, { type Dayjs } from "dayjs";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useMemo, useRef, useState } from "react";
@@ -9,6 +12,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "../../lib/auth-context";
 import { useStore } from "../../lib/store";
 import { indexTaken, type Medication, type TakenIndex, toMedication } from "../../lib/api/medications";
+import type { RawAdherence } from "../../lib/store/types";
 import {
   type Bar,
   buildDayStats,
@@ -22,9 +26,17 @@ import {
   toBars,
 } from "../../lib/api/stats";
 import { LoadError } from "../../src/components/feature/LoadError";
+import { buildStats } from "../../src/components/feature/stats/compute";
+import {
+  AsNeededList,
+  CourseList,
+  StatsSection,
+  SupplementCard,
+} from "../../src/components/feature/stats/StatsSections";
 import { useToast } from "../../src/components/feature/Toast";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
+import { useFocusPref } from "../../src/hooks/useFocusPref";
 import { Button } from "../../src/components/primitives/Button";
 import { Icon } from "../../src/components/primitives/Icon";
 import { SectionLabel } from "../../src/components/primitives/SectionLabel";
@@ -34,6 +46,7 @@ import { Tappable } from "../../src/components/primitives/Tappable";
 import { pressScale } from "../../src/theme/motion";
 import { color, font, radius, shadow, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
+import { focusCopy } from "../../src/utils/item-kind";
 import { daysText, streakText } from "../../src/utils/time";
 
 const RANGES: { value: `${StatsRange}`; label: string }[] = [
@@ -51,6 +64,7 @@ const rise = FadeInDown.duration(320).withInitialValues({ transform: [{ translat
 
 type Loaded = {
   meds: Medication[];
+  records: RawAdherence[];
   index: TakenIndex;
   from: Dayjs;
   capped: boolean;
@@ -64,6 +78,7 @@ export default function StatsScreen() {
   const { user } = useAuth();
   const store = useStore();
   const toast = useToast();
+  const copy = focusCopy(useFocusPref());
   const [data, setData] = useState<Loaded | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -81,7 +96,7 @@ export default function StatsScreen() {
       const records = meds.length
         ? await store.adherence.listForWindow(from.format("YYYY-MM-DD"), today.format("YYYY-MM-DD"))
         : [];
-      setData({ meds, index: indexTaken(records), from, capped, today, nowHHmm: dayjs().format("HH:mm") });
+      setData({ meds, records, index: indexTaken(records), from, capped, today, nowHHmm: dayjs().format("HH:mm") });
       hasData.current = true;
       setLoadError(false);
       return true;
@@ -109,9 +124,17 @@ export default function StatsScreen() {
     }
   }, [load, toast]);
 
+  // Scheduled items only; as-needed ones have their own section.
+  const scheduled = useMemo(() => (data ? data.meds.filter((m) => !m.asNeeded) : []), [data]);
+  const mixed = scheduled.some((m) => m.kind === "medication") && scheduled.some((m) => m.kind === "supplement");
+  // What the streak and range numbers count.
+  const streakMeds = useMemo(
+    () => (mixed ? scheduled.filter((m) => m.kind === "medication") : scheduled),
+    [scheduled, mixed]
+  );
   const days = useMemo(
-    () => (data ? buildDayStats(data.meds, data.index, data.from, data.today, data.nowHHmm) : []),
-    [data]
+    () => (data ? buildDayStats(streakMeds, data.index, data.from, data.today, data.nowHHmm) : []),
+    [data, streakMeds]
   );
   const streaks = useMemo(() => computeStreaks(days), [days]);
   const inRange = useMemo(() => lastDays(days, range), [days, range]);
@@ -120,10 +143,12 @@ export default function StatsScreen() {
   const perMed = useMemo(
     () =>
       data && inRange.length
-        ? medStats(data.meds, data.index, inRange[0].date, data.today, data.nowHHmm)
+        ? medStats(scheduled, data.index, inRange[0].date, data.today, data.nowHHmm)
         : [],
-    [data, inRange]
+    [data, scheduled, inRange]
   );
+  // Supplement consistency, courses and as-needed logs.
+  const extra = useMemo(() => (data ? buildStats(data.meds, data.records) : null), [data]);
 
   const onRange = (next: `${StatsRange}`) => {
     setRange(Number(next) as StatsRange);
@@ -154,10 +179,11 @@ export default function StatsScreen() {
             <StatsSkeleton />
           ) : data.meds.length === 0 ? (
             <Animated.View entering={rise}>
-              <EmptyState onAdd={() => router.push("/quick-add" as never)} />
+              <EmptyState addLabel={copy.addCta} onAdd={() => router.push("/quick-add" as never)} />
             </Animated.View>
           ) : (
             <Animated.View entering={rise}>
+              {mixed ? <SectionLabel style={{ paddingTop: 8, alignSelf: "center" }}>Medications</SectionLabel> : null}
               <StreakHero
                 current={streaks.current}
                 best={streaks.best}
@@ -200,7 +226,15 @@ export default function StatsScreen() {
                 </View>
               </View>
 
-              <SectionLabel style={{ paddingTop: 28 }}>By medication</SectionLabel>
+              {mixed && extra?.supplements ? (
+                <StatsSection icon="Leaf" title="Supplements">
+                  <SupplementCard stats={extra.supplements} />
+                </StatsSection>
+              ) : null}
+
+              {perMed.length ? (
+              <>
+              <SectionLabel style={{ paddingTop: 28 }}>{mixed ? "By item" : `By ${copy.itemNoun}`}</SectionLabel>
               <View style={[styles.card, { paddingVertical: 4 }]}>
                 {perMed.map((m, i) => (
                   <MedStatRow
@@ -215,11 +249,26 @@ export default function StatsScreen() {
                   />
                 ))}
               </View>
+              </>
+              ) : null}
+
+              {extra?.courses.length ? (
+                <StatsSection icon="Calendar" title="Courses">
+                  <CourseList courses={extra.courses} />
+                </StatsSection>
+              ) : null}
+
+              {extra?.asNeeded.length ? (
+                <StatsSection icon="Plus" title="As needed">
+                  <AsNeededList items={extra.asNeeded} />
+                </StatsSection>
+              ) : null}
 
               <Text style={styles.footnote}>
                 A day counts toward your streak once every dose due that day is marked taken. Days with nothing due
-                don&apos;t break it. Today only counts doses that are already due. Stats cover the medications you
-                have now.
+                don&apos;t break it. Today only counts doses that are already due.
+                {mixed ? " The streak counts medications only; supplements are tracked on their own." : ""} Stats
+                cover the items you have now.
               </Text>
 
               <Button
@@ -517,7 +566,7 @@ function MedStatRow({
   );
 }
 
-function EmptyState({ onAdd }: { onAdd: () => void }) {
+function EmptyState({ addLabel, onAdd }: { addLabel: string; onAdd: () => void }) {
   return (
     <View style={{ alignItems: "center", paddingTop: 48, paddingHorizontal: 16 }}>
       <Icon name="Flame" size={30} color={color.teal} strokeWidth={1.75} />
@@ -546,7 +595,7 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
           maxWidth: 290,
         }}
       >
-        Add a medication and mark doses as you take them. Your streak and stats build from there.
+        Add something to track and mark doses as you take them. Your streak and stats build from there.
       </Text>
       <Button
         onPress={onAdd}
@@ -554,7 +603,7 @@ function EmptyState({ onAdd }: { onAdd: () => void }) {
         style={{ marginTop: 24, minWidth: 240 }}
         fullWidth={false}
       >
-        Add medication
+        {addLabel}
       </Button>
     </View>
   );

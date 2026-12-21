@@ -330,7 +330,8 @@ export default function OnboardingScreen() {
       // eslint-disable-next-line react-hooks/rules-of-hooks
       await useLocal();
       // Navigate explicitly: the NavGate doesn't move local users out of (auth).
-      router.replace("/(app)/home" as never);
+      // The finish screen tailors the app, as it does after sign-up.
+      router.replace("/(auth)/onboarding-complete?guest=1" as never);
     } finally {
       setStarting(false);
     }
