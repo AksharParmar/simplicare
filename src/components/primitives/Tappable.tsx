@@ -22,6 +22,9 @@ export function Tappable({
   dim = false,
   onPressIn,
   onPressOut,
+  // Almost every Tappable is a button; text links pass "link", and the rare
+  // wrapper that isn't a control passes accessible={false}.
+  accessibilityRole = "button",
   ...rest
 }: Props) {
   const held = useSharedValue(0);
@@ -34,6 +37,7 @@ export function Tappable({
 
   return (
     <AnimatedPressable
+      accessibilityRole={accessibilityRole}
       {...rest}
       onPressIn={(e) => {
         held.set(withSpring(1, spring.snappy));

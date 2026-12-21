@@ -223,7 +223,9 @@ function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }
       {!isUser ? (
         <Pressable
           onPress={() => reportResponse(message.content)}
-          hitSlop={8}
+          hitSlop={{ top: 12, bottom: 12, left: 10, right: 16 }}
+          accessibilityRole="button"
+          accessibilityLabel="Report this response"
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",
@@ -231,11 +233,11 @@ function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }
             alignSelf: "flex-start",
             marginTop: 4,
             marginLeft: 6,
-            opacity: pressed ? 0.9 : 0.55,
+            opacity: pressed ? 0.5 : 0.75,
           })}
         >
-          <Icon name="Flag" size={11} color="#fff" strokeWidth={2} />
-          <Text style={{ fontFamily: font.regular, fontSize: 11, color: "#fff" }}>Report</Text>
+          <Icon name="Flag" size={12} color="#fff" strokeWidth={2} />
+          <Text style={{ fontFamily: font.regular, fontSize: 12, color: "#fff" }}>Report</Text>
         </Pressable>
       ) : null}
     </Animated.View>
@@ -798,6 +800,8 @@ export default function AIChatScreen() {
                 >
                   <Pressable
                     onPress={() => send(s)}
+                    accessibilityRole="button"
+                    accessibilityLabel={s}
                     style={({ pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
@@ -850,6 +854,7 @@ export default function AIChatScreen() {
                 value={input}
                 onChangeText={setInput}
                 placeholder="Ask about your meds…"
+                accessibilityLabel="Message the assistant"
                 placeholderTextColor="rgba(255,255,255,0.5)"
                 multiline
                 style={{ fontFamily: font.regular, fontSize: 15, color: "#fff", maxHeight: 90, paddingTop: 0, paddingBottom: 0 }}
@@ -960,6 +965,9 @@ export default function AIChatScreen() {
                     <Pressable
                       key={s.id}
                       onPress={() => openSession(s)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${s.title}, ${relTime(s.updatedAt)}`}
+                      accessibilityState={{ selected: isActive }}
                       style={({ pressed }) => ({
                         flexDirection: "row",
                         alignItems: "center",
@@ -1002,8 +1010,9 @@ export default function AIChatScreen() {
                         scaleTo={pressScale.icon}
                         onPress={() => removeSession(s.id)}
                         hitSlop={8}
+                        style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -10 }}
                         accessibilityRole="button"
-                        accessibilityLabel="Delete chat"
+                        accessibilityLabel={`Delete chat: ${s.title}`}
                       >
                         <Icon name="Trash2" size={15} color="rgba(255,255,255,0.45)" />
                       </Tappable>

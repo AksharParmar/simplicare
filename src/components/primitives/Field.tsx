@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode, Ref } from "react";
 import { useEffect, useState } from "react";
 import {
+  AccessibilityInfo,
   Platform,
   StyleSheet,
   Text,
@@ -173,9 +174,9 @@ export function Field({
               fontSize: 16,
               color: textColor,
               paddingHorizontal: 15,
-              height: multiline ? undefined : 52,
-              minHeight: multiline ? 80 : undefined,
-              paddingVertical: multiline ? 12 : 0,
+              // minHeight so large Dynamic Type grows the field, not clips it.
+              minHeight: multiline ? 80 : 52,
+              paddingVertical: 12,
             }}
           />
           {right ? <View style={{ paddingRight: 12 }}>{right}</View> : null}
@@ -191,6 +192,10 @@ export function Field({
 // Reserves two lines (most messages wrap to at most two on a phone), so the
 // button below never shifts when an error appears or clears.
 export function FormError({ message, glass = false }: { message: string | null; glass?: boolean }) {
+  // VoiceOver ignores live regions; speak the message when it appears.
+  useEffect(() => {
+    if (message && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
   return (
     <View style={{ minHeight: 36 }}>
       {message ? (
@@ -199,7 +204,6 @@ export function FormError({ message, glass = false }: { message: string | null; 
           exiting={FadeOut.duration(120)}
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          numberOfLines={2}
           style={{
             fontFamily: font.regular,
             fontSize: 13,

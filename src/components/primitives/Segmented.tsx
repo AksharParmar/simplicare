@@ -129,7 +129,7 @@ export function Segmented<T extends string>({
             left: 0,
             height: h,
             borderRadius: innerRadius,
-            backgroundColor: chips ? color.teal : color.surface,
+            backgroundColor: chips ? color.accent : color.surface,
           },
           chips
             ? null
@@ -215,7 +215,13 @@ function SegmentLabel({
     return { color: interpolateColor(near, [0, 1], [idle, active]) };
   });
   return (
-    <Animated.Text numberOfLines={1} style={[{ fontFamily: font.medium, fontSize }, style]}>
+    <Animated.Text
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.4}
+      adjustsFontSizeToFit
+      minimumFontScale={0.8}
+      style={[{ fontFamily: font.medium, fontSize }, style]}
+    >
       {label}
     </Animated.Text>
   );

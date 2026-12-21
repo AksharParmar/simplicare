@@ -49,7 +49,7 @@ function StepButton({ onPress, label, children }: { onPress: () => void; label: 
         }}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
-        hitSlop={8}
+        hitSlop={12}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
@@ -82,7 +82,7 @@ function EventRow({ dose, onPress }: { dose: Dose; onPress: () => void }) {
     >
       <View style={{ width: 4, height: 34, borderRadius: 2, backgroundColor: color.teal }} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }} numberOfLines={1}>
+        <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }} numberOfLines={2}>
           {dose.med.name}
         </Text>
         <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }} numberOfLines={1}>
@@ -234,10 +234,10 @@ function TimeGridWeek({
           const isToday = d.isSame(today, "day");
           return (
             <View key={i} style={{ flex: 1, alignItems: "center" }}>
-              <Text style={{ fontFamily: font.medium, fontSize: 10, color: isToday ? color.teal : color.gray }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 11, color: isToday ? color.accent : color.gray }}>
                 {WEEKDAY_LABELS[i]}
               </Text>
-              <Text style={{ fontFamily: font.regular, fontSize: 11, color: isToday ? color.teal : color.ink }}>
+              <Text style={{ fontFamily: font.regular, fontSize: 12, color: isToday ? color.accent : color.ink }}>
                 {d.date()}
               </Text>
             </View>
@@ -247,7 +247,7 @@ function TimeGridWeek({
       {hours.map((h) => (
         <View key={h} style={{ flexDirection: "row", minHeight: 40 }}>
           <View style={{ width: 38, paddingTop: 2 }}>
-            <Text style={{ fontFamily: font.regular, fontSize: 9, color: color.gray }}>
+            <Text style={{ fontFamily: font.regular, fontSize: 11, color: color.gray }} maxFontSizeMultiplier={1.2}>
               {hourLabel12(h)}
             </Text>
           </View>
@@ -269,9 +269,14 @@ function TimeGridWeek({
                   onPress={() => onOpenMed(d.med.id)}
                   accessibilityRole="button"
                   accessibilityLabel={`${d.med.name}, ${weekStart.add(i, "day").format("dddd")} ${d.timeLabel}`}
-                  style={{ backgroundColor: color.pale, borderRadius: 5, paddingHorizontal: 3, paddingVertical: 2 }}
+                  hitSlop={{ top: 4, bottom: 4 }}
+                  style={{ backgroundColor: color.pale, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 4 }}
                 >
-                  <Text style={{ fontFamily: font.medium, fontSize: 8, color: color.forest }} numberOfLines={1}>
+                  <Text
+                    style={{ fontFamily: font.medium, fontSize: 11, color: color.forest }}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {d.med.name}
                   </Text>
                 </Tappable>
@@ -336,7 +341,7 @@ function MonthGrid({
                     borderRadius: 16,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: isSelected ? color.teal : "transparent",
+                    backgroundColor: isSelected ? color.accent : "transparent",
                     borderWidth: isToday && !isSelected ? 2 : 0,
                     borderColor: color.teal,
                     opacity: inMonth ? 1 : 0.3,

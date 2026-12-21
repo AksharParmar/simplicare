@@ -84,9 +84,9 @@ function TabItem({
   });
   const labelStyle = useAnimatedStyle(() => {
     const near = Math.max(0, 1 - Math.abs(pos.value - slot));
-    return { color: interpolateColor(near, [0, 1], [color.gray, color.teal]) };
+    return { color: interpolateColor(near, [0, 1], [color.gray, color.accent]) };
   });
-  const tint = active ? color.teal : color.gray;
+  const tint = active ? color.accent : color.gray;
 
   return (
     <Animated.View style={[{ flex: 1, alignItems: "center" }, press.style]}>
@@ -103,7 +103,9 @@ function TabItem({
       >
         <Animated.View style={[{ alignItems: "center", gap: 3 }, lift]}>
           <Icon name={icon} size={22} color={tint} strokeWidth={active ? 2.1 : 1.8} />
-          <Animated.Text style={[{ fontFamily: font.medium, fontSize: 10 }, labelStyle]}>
+          {/* Capped: the bar's height is fixed, and VoiceOver users get the
+              label read out regardless. */}
+          <Animated.Text maxFontSizeMultiplier={1.3} style={[{ fontFamily: font.medium, fontSize: 11 }, labelStyle]}>
             {label}
           </Animated.Text>
         </Animated.View>

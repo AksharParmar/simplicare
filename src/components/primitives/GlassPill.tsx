@@ -96,6 +96,7 @@ export function GlassPill({
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       disabled={isDisabled}
       accessibilityRole="button"
+      accessibilityLabel={typeof children === "string" ? children : undefined}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={[
         styles.shell,
@@ -163,21 +164,26 @@ export function GlassPill({
           { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: light ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.28)" },
         ]}
       />
+      {/* Label stays mounted under the spinner: same width, same name. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, opacity: loading ? 0 : 1 }}>
+        {leftIcon ? <View>{leftIcon}</View> : null}
+        <Text style={{ fontFamily: font.medium, fontSize: 15, color: labelColor, textAlign: "center", flexShrink: 1 }}>
+          {children}
+        </Text>
+      </View>
       {loading ? (
-        <ActivityIndicator color={labelColor} />
-      ) : (
-        <>
-          {leftIcon ? <View>{leftIcon}</View> : null}
-          <Text style={{ fontFamily: font.medium, fontSize: 15, color: labelColor }}>{children}</Text>
-        </>
-      )}
+        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
+          <ActivityIndicator color={labelColor} />
+        </View>
+      ) : null}
     </AnimatedPressable>
   );
 }
 
 const styles = StyleSheet.create({
   shell: {
-    height: HEIGHT,
+    minHeight: HEIGHT,
+    paddingVertical: 10,
     borderRadius: radius.pill,
     flexDirection: "row",
     alignItems: "center",

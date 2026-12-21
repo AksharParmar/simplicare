@@ -149,7 +149,7 @@ export default function SignInScreen() {
                   dim
                   scaleTo={1}
                   onPress={() => router.push("/(auth)/forgot-password" as never)}
-                  hitSlop={6}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   accessibilityRole="link"
                   style={{ alignSelf: "flex-end", marginTop: 12 }}
                 >

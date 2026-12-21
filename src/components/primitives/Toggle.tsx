@@ -11,6 +11,8 @@ import { color } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 
 type Props = {
+  // What the switch controls, read by screen readers ("Daily reminders").
+  label: string;
   value: boolean;
   onValueChange: (next: boolean) => void;
   accent?: string;
@@ -22,7 +24,7 @@ const THUMB = 22;
 const PAD = 3;
 const OFF = "#D3D1C7";
 
-export function Toggle({ value, onValueChange, accent = color.teal, disabled }: Props) {
+export function Toggle({ label, value, onValueChange, accent = color.teal, disabled }: Props) {
   const on = useSharedValue(value ? 1 : 0);
   const held = useSharedValue(0);
 
@@ -60,6 +62,7 @@ export function Toggle({ value, onValueChange, accent = color.teal, disabled }: 
       }}
       hitSlop={8}
       accessibilityRole="switch"
+      accessibilityLabel={label}
       accessibilityState={{ checked: value, disabled }}
       style={{ opacity: disabled ? 0.5 : 1 }}
     >

@@ -118,7 +118,7 @@ export default function RemindersScreen() {
                   Notify me when a dose is due
                 </Text>
               </View>
-              <Toggle value={enabled} onValueChange={onToggle} />
+              <Toggle label="Daily reminders" value={enabled} onValueChange={onToggle} />
             </View>
             <View
               style={{
@@ -143,7 +143,7 @@ export default function RemindersScreen() {
                   Names can appear on your lock screen
                 </Text>
               </View>
-              <Toggle value={showNames} onValueChange={onToggleNames} />
+              <Toggle label="Show medication names" value={showNames} onValueChange={onToggleNames} />
             </View>
           </View>
 

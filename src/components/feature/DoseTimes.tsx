@@ -84,7 +84,7 @@ export function DoseTimes({ freq, times, onChange }: Props) {
                   dim
                   scaleTo={1}
                   onPress={() => removeAt(i)}
-                  hitSlop={8}
+                  hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${labelFor(i, times.length)}`}
                   style={{ flexDirection: "row", alignItems: "center", gap: 4 }}

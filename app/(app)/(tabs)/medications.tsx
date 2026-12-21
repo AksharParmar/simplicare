@@ -127,7 +127,7 @@ function SwipeRow({
           <Icon name="Pill" size={20} color={color.teal} strokeWidth={1.8} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={1}>
+          <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={2}>
             {med.name}
           </Text>
           <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>

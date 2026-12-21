@@ -46,9 +46,9 @@ export function Button({
 
   const variantStyle: ViewStyle =
     variant === "primary"
-      ? { backgroundColor: color.teal }
+      ? { backgroundColor: color.accent }
       : variant === "ghost"
-        ? { borderWidth: 1, borderColor: color.teal, backgroundColor: "transparent" }
+        ? { borderWidth: 1, borderColor: color.accent, backgroundColor: "transparent" }
         : variant === "glass"
           ? {
               backgroundColor: color.whiteAlpha.a16,
@@ -65,10 +65,13 @@ export function Button({
 
   const labelColor =
     variant === "primary" || variant === "glass" || variant === "dangerSolid"
-      ? "#FFFFFF"
+      ? color.onAccent
       : variant === "danger"
         ? color.danger
-        : color.teal;
+        : color.accent;
+  // The label stays mounted (hidden) under the spinner, so the button keeps
+  // its width and its name for screen readers while loading.
+  const name = typeof children === "string" ? children : undefined;
 
   return (
     <AnimatedPressable
@@ -80,10 +83,14 @@ export function Button({
       onPressOut={press.onPressOut}
       disabled={isDisabled}
       accessibilityRole="button"
+      accessibilityLabel={name}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={[
         {
-          height: 54,
+          // minHeight, not height: large Dynamic Type grows the button
+          // instead of clipping its label.
+          minHeight: 54,
+          paddingVertical: 12,
           borderRadius: radius.sm,
           alignItems: "center",
           justifyContent: "center",
@@ -98,22 +105,25 @@ export function Button({
         press.style,
       ]}
     >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, opacity: loading ? 0 : 1 }}>
+        {leftIcon ? <View>{leftIcon}</View> : null}
+        <Text
+          style={{
+            fontFamily: type.button.fontFamily,
+            fontSize: type.button.fontSize,
+            color: labelColor,
+            textAlign: "center",
+            flexShrink: 1,
+          }}
+        >
+          {children}
+        </Text>
+      </View>
       {loading ? (
-        <ActivityIndicator color={labelColor} />
-      ) : (
-        <>
-          {leftIcon ? <View>{leftIcon}</View> : null}
-          <Text
-            style={{
-              fontFamily: type.button.fontFamily,
-              fontSize: type.button.fontSize,
-              color: labelColor,
-            }}
-          >
-            {children}
-          </Text>
-        </>
-      )}
+        <View style={{ position: "absolute", inset: 0, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator color={labelColor} />
+        </View>
+      ) : null}
     </AnimatedPressable>
   );
 }

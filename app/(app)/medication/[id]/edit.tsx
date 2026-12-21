@@ -215,7 +215,7 @@ export default function MedicationEdit() {
                 }}
               />
             ) : (
-            <View style={{ gap: 16, marginTop: 8 }}>
+            <View accessible accessibilityLabel="Loading" style={{ gap: 16, marginTop: 8 }}>
               {[0, 1].map((i) => (
                 <View key={i} style={{ gap: 7 }}>
                   <Skeleton width={110} height={13} radius={6} />

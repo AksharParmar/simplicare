@@ -6,8 +6,16 @@
 // without having answered the one before. The `step` param (1-3) picks the
 // starting page so deep links to /onboarding/2 etc. still work.
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { type ReactNode, useCallback, useRef, useState } from "react";
-import { Image, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  BackHandler,
+  Image,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from "react-native";
 import Animated, {
   Extrapolation,
   FadeIn,
@@ -61,9 +69,13 @@ function Dot({ index, progress }: { index: number; progress: SharedValue<number>
   return <Animated.View style={[{ height: DOT, borderRadius: 999 }, style]} />;
 }
 
-function Dots({ progress }: { progress: SharedValue<number> }) {
+function Dots({ progress, page }: { progress: SharedValue<number>; page: number }) {
   return (
-    <View style={{ flexDirection: "row", gap: 7, justifyContent: "center" }}>
+    <View
+      accessible
+      accessibilityLabel={`Step ${page + 1} of ${TOTAL}`}
+      style={{ flexDirection: "row", gap: 7, justifyContent: "center" }}
+    >
       {Array.from({ length: TOTAL }).map((_, i) => (
         <Dot key={i} index={i} progress={progress} />
       ))}
@@ -75,12 +87,16 @@ function Dots({ progress }: { progress: SharedValue<number> }) {
 // giving the pager a touch of depth. `actions` sit pinned to the bottom.
 function Page({
   index,
+  current,
   progress,
   width,
   children,
   actions,
 }: {
   index: number;
+  // Only the page on screen is exposed to screen readers; the others sit
+  // off to the side but would otherwise still be swipeable-to.
+  current: boolean;
   progress: SharedValue<number>;
   width: number;
   children: ReactNode;
@@ -103,7 +119,11 @@ function Page({
     };
   });
   return (
-    <View style={{ width, paddingHorizontal: 26 }}>
+    <View
+      style={{ width, paddingHorizontal: 26 }}
+      accessibilityElementsHidden={!current}
+      importantForAccessibility={current ? "auto" : "no-hide-descendants"}
+    >
       <Animated.View style={[{ flex: 1 }, style]}>
         <View style={{ flex: 1, justifyContent: "center", gap: 26 }}>{children}</View>
         {actions ? <View style={{ gap: 12 }}>{actions}</View> : null}
@@ -114,7 +134,9 @@ function Page({
 
 function Title({ children }: { children: ReactNode }) {
   return (
-    <Text style={{ fontFamily: font.serif, fontSize: 36, letterSpacing: track(36), color: "#fff", lineHeight: 40 }}>
+    <Text
+      accessibilityRole="header"
+      style={{ fontFamily: font.serif, fontSize: 36, letterSpacing: track(36), color: "#fff", lineHeight: 40 }}>
       {children}
     </Text>
   );
@@ -333,6 +355,24 @@ export default function OnboardingScreen() {
     else router.replace("/(auth)/splash" as never);
   };
 
+  // Android back steps back through the pages before leaving onboarding.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (page === 0) return false;
+      scrollRef.current?.scrollTo({ x: (page - 1) * width, animated: true });
+      return true;
+    });
+    return () => sub.remove();
+  }, [page, width]);
+
+  // Pages move on their own (after a goal is picked); tell screen readers.
+  const announced = useRef(page);
+  useEffect(() => {
+    if (announced.current === page) return;
+    announced.current = page;
+    AccessibilityInfo.announceForAccessibility(`Step ${page + 1} of ${TOTAL}`);
+  }, [page]);
+
   return (
     <ForestBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
@@ -357,17 +397,18 @@ export default function OnboardingScreen() {
             >
               <Icon name="ChevronLeft" size={26} color="#FFFFFF" />
             </Tappable>
-            <Dots progress={progress} />
+            <Dots progress={progress} page={page} />
             {/* Stays mounted on the last page (hidden) so the dots stay centred. */}
             <View style={{ width: 44, alignItems: "flex-end", opacity: isLast ? 0 : 1 }}>
               <Tappable
                 dim
                 scaleTo={1}
                 onPress={() => scrollToPage(TOTAL - 1)}
-                hitSlop={8}
+                hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
                 disabled={isLast}
                 accessibilityRole="button"
                 accessibilityElementsHidden={isLast}
+                importantForAccessibility={isLast ? "no-hide-descendants" : "auto"}
               >
                 <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60 }}>Skip</Text>
               </Tappable>
@@ -393,7 +434,7 @@ export default function OnboardingScreen() {
             }}
             style={{ flex: 1 }}
           >
-            <Page index={0} progress={progress} width={width}>
+            <Page index={0} current={page === 0} progress={progress} width={width}>
               <Animated.View entering={rise(0)}>
                 <Title>
                   What matters <Accent>most</Accent> to you?
@@ -416,6 +457,7 @@ export default function OnboardingScreen() {
 
             <Page
               index={1}
+              current={page === 1}
               progress={progress}
               width={width}
               actions={
@@ -434,6 +476,7 @@ export default function OnboardingScreen() {
 
             <Page
               index={2}
+              current={page === 2}
               progress={progress}
               width={width}
               actions={

@@ -229,7 +229,7 @@ export default function SignUpScreen() {
                   dim
                   scaleTo={1}
                   onPress={() => router.replace("/(auth)/sign-in" as never)}
-                  hitSlop={6}
+                  hitSlop={{ top: 12, bottom: 12, left: 12, right: 12 }}
                   accessibilityRole="link"
                 >
                   <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.sage }}>

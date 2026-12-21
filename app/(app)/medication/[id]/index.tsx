@@ -96,7 +96,7 @@ function MiniGraph({ days }: { days: DayMark[] }) {
 // Cold-load placeholder in the shape of the screen below.
 function DetailSkeleton() {
   return (
-    <View style={{ paddingHorizontal: 24, paddingTop: 60, gap: 16 }}>
+    <View accessible accessibilityLabel="Loading" style={{ paddingHorizontal: 24, paddingTop: 60, gap: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
         <Skeleton width={52} height={52} radius={15} />
         <Skeleton width="60%" height={34} radius={10} />
