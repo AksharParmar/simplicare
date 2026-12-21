@@ -15,7 +15,7 @@ const tones: Record<Tone, { background: string; color: string; borderColor?: str
   pale: { background: color.pale, color: color.forest },
   sage: { background: color.sage, color: color.forest },
   glass: { background: color.whiteAlpha.a16, color: "#FFFFFF", borderColor: color.whiteAlpha.a30 },
-  accent: { background: color.teal, color: "#FFFFFF" },
+  accent: { background: color.accent, color: color.onAccent },
 };
 
 export function Pill({ children, tone = "pale", leftIcon, style }: Props) {
@@ -28,7 +28,7 @@ export function Pill({ children, tone = "pale", leftIcon, style }: Props) {
           alignItems: "center",
           gap: 6,
           paddingHorizontal: 12,
-          paddingVertical: 5,
+          paddingVertical: 4,
           borderRadius: 999,
           backgroundColor: t.background,
           ...(t.borderColor ? { borderWidth: 1, borderColor: t.borderColor } : null),

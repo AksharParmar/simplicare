@@ -119,10 +119,9 @@ function Cell({ cell }: { cell: DayCell }) {
       </View>
       <Text
         style={{
-          fontFamily: font.regular,
-          fontSize: 11,
-          color: cell.isToday ? color.teal : color.gray,
-          fontWeight: cell.isToday ? "600" : "400",
+          fontFamily: cell.isToday ? font.medium : font.regular,
+          fontSize: 12,
+          color: cell.isToday ? color.accent : color.gray,
           marginTop: 4,
         }}
       >
@@ -271,9 +270,8 @@ export default function CalendarScreen() {
                     flex: 1,
                     textAlign: "center",
                     fontFamily: font.medium,
-                    fontSize: 11,
+                    fontSize: 12,
                     color: color.gray,
-                    letterSpacing: 1,
                   }}
                 >
                   {d}

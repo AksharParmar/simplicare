@@ -74,7 +74,7 @@ function Dots({ progress, page }: { progress: SharedValue<number>; page: number 
     <View
       accessible
       accessibilityLabel={`Step ${page + 1} of ${TOTAL}`}
-      style={{ flexDirection: "row", gap: 7, justifyContent: "center" }}
+      style={{ flexDirection: "row", gap: 8, justifyContent: "center" }}
     >
       {Array.from({ length: TOTAL }).map((_, i) => (
         <Dot key={i} index={i} progress={progress} />

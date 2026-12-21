@@ -299,7 +299,7 @@ export default function MedicationDetail() {
           <View style={[styles.card, { padding: 18, marginTop: 16 }]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
               <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
-              <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.teal }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.accent }}>
                 {week.percent === null ? "Nothing due yet" : `${week.percent}% taken`}
               </Text>
             </View>

@@ -74,7 +74,7 @@ function DeleteAction({ progress, onPress }: { progress: SharedValue<number>; on
       accessibilityRole="button"
       accessibilityLabel="Delete"
     >
-      <Animated.View style={[{ alignItems: "center", gap: 3 }, contentStyle]}>
+      <Animated.View style={[{ alignItems: "center", gap: 4 }, contentStyle]}>
         <Icon name="Trash2" size={20} color="#fff" />
         <Text style={styles.deleteLabel}>Delete</Text>
       </Animated.View>
@@ -300,7 +300,7 @@ export default function MedicationsScreen() {
                 <Button
                   variant="ghost"
                   onPress={() => router.push("/quick-add" as never)}
-                  leftIcon={<Icon name="Plus" size={18} color={color.teal} />}
+                  leftIcon={<Icon name="Plus" size={18} color={color.accent} />}
                   style={{ marginTop: 16 }}
                 >
                   Add medication

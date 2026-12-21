@@ -59,8 +59,8 @@ export function AdherenceStrip({
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <View>
             <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
-            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 7, marginTop: 3 }}>
-              <Text style={{ fontFamily: font.serif, fontSize: 27, letterSpacing: track(27), color: color.forest, lineHeight: 28 }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 4 }}>
+              <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.forest, lineHeight: 32, fontVariant: ["tabular-nums"] }}>
                 {percent}%
               </Text>
               <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }}>on track</Text>
@@ -84,15 +84,14 @@ export function AdherenceStrip({
             const borderStyle = s === "upcoming" ? "dashed" : "solid";
             const borderC =
               s === "today" ? color.teal : s === "none" ? color.hairline : "rgba(0,0,0,0.18)";
-            const labelColor = isToday ? color.teal : color.gray;
+            const labelColor = isToday ? color.accent : color.gray;
             return (
-              <View key={i} style={{ alignItems: "center", gap: 7 }}>
+              <View key={i} style={{ alignItems: "center", gap: 8 }}>
                 <Text
                   style={{
-                    fontFamily: font.regular,
-                    fontSize: 11,
+                    fontFamily: isToday ? font.medium : font.regular,
+                    fontSize: 12,
                     color: labelColor,
-                    fontWeight: isToday ? "600" : "400",
                   }}
                 >
                   {d}

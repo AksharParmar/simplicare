@@ -61,7 +61,7 @@ export function CloudGate({ feature, description, tone = "light" }: Props) {
           hitSlop={8}
           style={{ alignItems: "center", paddingVertical: 10 }}
         >
-          <Text style={{ fontFamily: font.medium, fontSize: 14, color: dark ? color.sage : color.teal }}>
+          <Text style={{ fontFamily: font.medium, fontSize: 14, color: dark ? color.sage : color.accent }}>
             I already have an account
           </Text>
         </Tappable>

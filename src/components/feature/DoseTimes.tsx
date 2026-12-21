@@ -73,7 +73,7 @@ export function DoseTimes({ freq, times, onChange }: Props) {
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: 7,
+                marginBottom: 8,
               }}
             >
               <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
@@ -123,8 +123,8 @@ export function DoseTimes({ freq, times, onChange }: Props) {
               borderStyle: "dashed",
             }}
           >
-            <Icon name="Plus" size={16} color={color.teal} />
-            <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Add another time</Text>
+            <Icon name="Plus" size={16} color={color.accent} />
+            <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.accent }}>Add another time</Text>
           </Tappable>
         </Animated.View>
       ) : null}

@@ -386,7 +386,7 @@ const styles = StyleSheet.create({
     fontFamily: font.regular,
     fontSize: 13,
     color: color.gray,
-    marginBottom: 7,
+    marginBottom: 8,
   },
   scanningRow: {
     flexDirection: "row",

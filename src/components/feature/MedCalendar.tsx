@@ -6,7 +6,7 @@ import { type Dose, type Medication, expandDosesForDate } from "../../../lib/api
 import type { CalendarRange, CalendarStyle } from "../../utils/profile-prefs";
 import { usePressScale } from "../../hooks/usePressScale";
 import { pressScale } from "../../theme/motion";
-import { color, font } from "../../theme/tokens";
+import { color, font, track } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
@@ -332,7 +332,7 @@ function MonthGrid({
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${d.format("dddd, MMMM D")}${isToday ? ", today" : ""}${hasDoses ? ", doses scheduled" : ""}`}
-                style={{ flex: 1, alignItems: "center", paddingVertical: 5 }}
+                style={{ flex: 1, alignItems: "center", paddingVertical: 4 }}
               >
                 <View
                   style={{
@@ -356,7 +356,7 @@ function MonthGrid({
                     width: 5,
                     height: 5,
                     borderRadius: 3,
-                    marginTop: 3,
+                    marginTop: 4,
                     backgroundColor: hasDoses && !isSelected ? color.teal : "transparent",
                   }}
                 />
@@ -454,7 +454,7 @@ export function MedCalendar({
         <Animated.Text
           key={pageKey}
           entering={FadeIn.duration(200)}
-          style={{ fontFamily: font.serif, fontSize: 19, color: color.ink }}
+          style={{ fontFamily: font.serif, fontSize: 20, letterSpacing: track(20), color: color.ink }}
         >
           {rangeTitle(range, anchor)}
         </Animated.Text>

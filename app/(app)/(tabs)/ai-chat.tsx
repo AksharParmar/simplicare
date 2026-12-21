@@ -200,8 +200,8 @@ function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }
     >
       <View
         style={{
-          paddingHorizontal: 15,
-          paddingVertical: 11,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
           borderRadius: 20,
           borderBottomRightRadius: isUser ? 6 : 20,
           borderBottomLeftRadius: isUser ? 20 : 6,
@@ -282,7 +282,7 @@ function TypingDots() {
       style={{
         alignSelf: "flex-start",
         flexDirection: "row",
-        gap: 5,
+        gap: 4,
         paddingHorizontal: 16,
         paddingVertical: 14,
         borderRadius: 20,
@@ -904,7 +904,7 @@ export default function AIChatScreen() {
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Text style={{ fontFamily: font.serif, fontSize: 24, letterSpacing: track(24), color: "#fff" }}>Your chats</Text>
+              <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Your chats</Text>
               <Tappable
                 scaleTo={pressScale.icon}
                 onPress={closeHistory}
@@ -972,7 +972,7 @@ export default function AIChatScreen() {
                         flexDirection: "row",
                         alignItems: "center",
                         gap: 10,
-                        paddingVertical: 11,
+                        paddingVertical: 12,
                         paddingHorizontal: 12,
                         borderRadius: 14,
                         marginBottom: 6,

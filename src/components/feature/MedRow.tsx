@@ -30,7 +30,7 @@ export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, on
         flexDirection: "row",
         alignItems: "center",
         gap: 14,
-        paddingVertical: 13,
+        paddingVertical: 12,
         borderTopWidth: first ? 0 : 1,
         borderTopColor: "rgba(0,0,0,0.06)",
       }}

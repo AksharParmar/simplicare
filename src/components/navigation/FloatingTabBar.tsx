@@ -101,7 +101,7 @@ function TabItem({
         accessibilityLabel={label}
         style={{ alignItems: "center", justifyContent: "center", height: PILL_H, width: "100%" }}
       >
-        <Animated.View style={[{ alignItems: "center", gap: 3 }, lift]}>
+        <Animated.View style={[{ alignItems: "center", gap: 4 }, lift]}>
           <Icon name={icon} size={22} color={tint} strokeWidth={active ? 2.1 : 1.8} />
           {/* Capped: the bar's height is fixed, and VoiceOver users get the
               label read out regardless. */}
@@ -269,9 +269,9 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
               width: FAB_SIZE,
               height: FAB_SIZE,
               borderRadius: FAB_SIZE / 2,
-              backgroundColor: color.teal,
-              borderWidth: 3,
-              borderColor: color.whiteAlpha.a60,
+              backgroundColor: color.accent,
+              borderWidth: 1,
+              borderColor: color.whiteAlpha.a30,
               alignItems: "center",
               justifyContent: "center",
             },

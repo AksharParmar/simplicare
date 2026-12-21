@@ -416,7 +416,7 @@ const styles = StyleSheet.create({
   },
   smallLabel: {
     fontFamily: font.medium,
-    fontSize: 10,
+    fontSize: 11,
     color: "#fff",
     marginTop: 6,
   },

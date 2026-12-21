@@ -299,7 +299,7 @@ const styles = StyleSheet.create({
     fontFamily: font.regular,
     fontSize: 13,
     color: color.gray,
-    marginBottom: 7,
+    marginBottom: 8,
   },
   // Takes only the height its fields need, shrinking (and scrolling) when
   // the sheet would otherwise outgrow the screen.

@@ -17,7 +17,7 @@ export function IntervalDaysField({ value, onChange, min = 2, max = 90 }: Props)
   const inc = () => onChange(clamp(value + 1));
 
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: 8 }}>
       <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>Repeat interval</Text>
       <View
         style={{

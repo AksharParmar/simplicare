@@ -497,7 +497,7 @@ function EmptyState({
       </Text>
       <Button
         onPress={onAdd}
-        leftIcon={<Icon name="Plus" size={18} color="#fff" />}
+        leftIcon={<Icon name="Plus" size={18} color={color.onAccent} />}
         style={{ marginTop: 24, minWidth: 240 }}
         fullWidth={false}
       >
@@ -506,7 +506,7 @@ function EmptyState({
       <Button
         variant="ghost"
         onPress={onScan}
-        leftIcon={<Icon name="Camera" size={18} color={color.teal} />}
+        leftIcon={<Icon name="Camera" size={18} color={color.accent} />}
         style={{ marginTop: 10, minWidth: 240 }}
         fullWidth={false}
       >
@@ -522,7 +522,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: color.hairline,
     borderRadius: 22,
-    shadowColor: color.forest,
+    shadowColor: "#000",
     shadowOpacity: 0.04,
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },

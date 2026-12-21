@@ -93,7 +93,7 @@ export default function DeleteMedication() {
               <Icon name="Trash2" size={26} color={color.danger} />
             </View>
             <Text
-              style={{ fontFamily: font.serif, fontSize: 23, letterSpacing: track(23), color: color.ink, textAlign: "center" }}
+              style={{ fontFamily: font.serif, fontSize: 22, letterSpacing: track(22), color: color.ink, textAlign: "center" }}
             >
               Remove {params.name ?? "this medication"}?
             </Text>

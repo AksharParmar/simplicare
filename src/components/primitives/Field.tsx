@@ -117,7 +117,7 @@ export function Field({
       <Text
         accessibilityElementsHidden
         importantForAccessibility="no"
-        style={{ fontFamily: font.regular, fontSize: 13, color: labelColor, marginBottom: 7 }}
+        style={{ fontFamily: font.regular, fontSize: 13, color: labelColor, marginBottom: 8 }}
       >
         {label}
       </Text>
@@ -173,7 +173,7 @@ export function Field({
               fontFamily: font.regular,
               fontSize: 16,
               color: textColor,
-              paddingHorizontal: 15,
+              paddingHorizontal: 16,
               // minHeight so large Dynamic Type grows the field, not clips it.
               minHeight: multiline ? 80 : 52,
               paddingVertical: 12,

@@ -397,9 +397,7 @@ function SectionHeader({ children }: { children: string }) {
     <Text
       style={{
         fontFamily: font.medium,
-        fontSize: 11,
-        letterSpacing: 1,
-        textTransform: "uppercase",
+        fontSize: 13,
         color: color.gray,
         marginTop: 26,
         marginBottom: 10,

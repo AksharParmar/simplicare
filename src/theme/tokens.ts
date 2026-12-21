@@ -45,20 +45,28 @@ export const color = {
   forestScrim: "rgba(4,52,44,0.35)",
 } as const;
 
+// Nested corners: an inner radius is the outer one minus the padding between
+// them. Controls (inputs, buttons, chips) share `sm`; cards `card`.
 export const radius = {
+  xs: 6,
   input: 14,
-  card: 22,
   sm: 14,
-  pill: 999,
   icon: 16,
+  card: 22,
+  pill: 999,
 } as const;
 
+// 4pt grid. Space inside a group stays smaller than space between groups.
 export const space = {
+  xxs: 2,
   xs: 4,
   sm: 8,
+  smd: 12,
   md: 16,
+  mdl: 20,
   lg: 24,
-  xl: 40,
+  xl: 32,
+  xxl: 40,
 } as const;
 
 export const font = {
@@ -96,15 +104,17 @@ export const type: Record<
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 22 },
   label: { fontFamily: font.regular, fontSize: 13, color: color.gray },
   cap: { fontFamily: font.regular, fontSize: 12, letterSpacing: track(12), color: color.gray },
+  // Section headings are sentence case at body-adjacent size: no tracked
+  // uppercase eyebrows.
   section: {
     fontFamily: font.medium,
-    fontSize: 11,
-    letterSpacing: 1,
+    fontSize: 13,
     color: color.gray,
   },
   button: { fontFamily: font.medium, fontSize: 16 },
 };
 
+// Shadows are neutral (never tinted with the brand) and soft: depth, not glow.
 export const shadow = {
   glass: {
     shadowColor: "#000",
@@ -114,24 +124,24 @@ export const shadow = {
     elevation: 8,
   },
   glassLight: {
-    shadowColor: color.forest,
-    shadowOpacity: 0.12,
-    shadowRadius: 34,
-    shadowOffset: { width: 0, height: 10 },
+    shadowColor: "#000",
+    shadowOpacity: 0.08,
+    shadowRadius: 24,
+    shadowOffset: { width: 0, height: 8 },
     elevation: 6,
   },
   card: {
-    shadowColor: color.forest,
+    shadowColor: "#000",
     shadowOpacity: 0.04,
     shadowRadius: 2,
     shadowOffset: { width: 0, height: 1 },
     elevation: 1,
   },
   fab: {
-    shadowColor: color.teal,
-    shadowOpacity: 0.42,
-    shadowRadius: 24,
-    shadowOffset: { width: 0, height: 10 },
+    shadowColor: "#000",
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 6 },
     elevation: 10,
   },
 } as const;

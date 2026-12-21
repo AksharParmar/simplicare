@@ -17,8 +17,8 @@ const MD = {
   paragraph: { marginTop: 0, marginBottom: 12, color: color.ink },
   strong: { fontFamily: font.medium, color: color.ink },
   bullet_list: { marginBottom: 8 },
-  list_item: { marginVertical: 3, color: color.ink },
-  link: { color: color.teal },
+  list_item: { marginVertical: 4, color: color.ink },
+  link: { color: color.accent },
 };
 
 // The documents open with their own "# Title" (they double as the hostable

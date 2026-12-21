@@ -134,7 +134,7 @@ export function Segmented<T extends string>({
           chips
             ? null
             : {
-                shadowColor: color.forest,
+                shadowColor: "#000",
                 shadowOpacity: 0.1,
                 shadowRadius: 6,
                 shadowOffset: { width: 0, height: 2 },
@@ -166,7 +166,7 @@ export function Segmented<T extends string>({
             style={{
               flex: 1,
               flexDirection: "row",
-              gap: 7,
+              gap: 8,
               alignItems: "center",
               justifyContent: "center",
               paddingHorizontal: 2,

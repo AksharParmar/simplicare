@@ -68,7 +68,7 @@ export function TimePicker({ value, onChange, open: openProp, onOpenChange, labe
           borderWidth: 1,
           borderColor: expanded ? color.teal : color.inputBorder,
           backgroundColor: color.surface,
-          paddingHorizontal: 15,
+          paddingHorizontal: 16,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
@@ -78,7 +78,7 @@ export function TimePicker({ value, onChange, open: openProp, onOpenChange, labe
           {formatHHmmTo12h(value)}
         </Text>
         {expanded ? (
-          <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Done</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.accent }}>Done</Text>
         ) : (
           <Icon name="Clock" size={18} color={color.gray} />
         )}

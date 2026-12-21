@@ -217,7 +217,7 @@ export default function MedicationEdit() {
             ) : (
             <View accessible accessibilityLabel="Loading" style={{ gap: 16, marginTop: 8 }}>
               {[0, 1].map((i) => (
-                <View key={i} style={{ gap: 7 }}>
+                <View key={i} style={{ gap: 8 }}>
                   <Skeleton width={110} height={13} radius={6} />
                   <Skeleton height={52} radius={14} />
                 </View>
@@ -275,7 +275,7 @@ export default function MedicationEdit() {
                 returnKeyType="done"
               />
               <View>
-                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 8 }}>
                   Frequency
                 </Text>
                 <FrequencyPicker value={freq} onChange={onChangeFreq} />
@@ -298,7 +298,7 @@ export default function MedicationEdit() {
               ) : null}
 
               <Animated.View layout={layout}>
-                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 8 }}>
                   {times.length > 1 ? "Times" : "Time"}
                 </Text>
                 <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
