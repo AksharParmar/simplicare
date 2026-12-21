@@ -4,8 +4,8 @@
 //
 // variant "track": pale track, white floating thumb (List/Calendar, Day/Week/Month).
 // variant "chips": separate bordered chips, a teal thumb glides over them (frequency).
-import { useEffect, useState } from "react";
-import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { useEffect, useRef, useState } from "react";
+import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   interpolateColor,
   type SharedValue,
@@ -17,12 +17,16 @@ import { spring } from "../../theme/motion";
 import { color, font, radius } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Icon, type IconName } from "./Icon";
+import { Tappable } from "./Tappable";
+
+const NONE_POS = -10;
 
 export type SegmentOption<T extends string> = { value: T; label: string; icon?: IconName };
 
 type Props<T extends string> = {
   options: SegmentOption<T>[];
-  value: T;
+  // null = nothing chosen yet (no thumb), e.g. a value the user must pick.
+  value: T | null;
   onChange: (next: T) => void;
   variant?: "track" | "chips";
   height?: number;
@@ -46,20 +50,30 @@ export function Segmented<T extends string>({
   const [width, setWidth] = useState(0);
   const n = options.length;
   const segW = width > 0 ? (width - pad * 2 - gap * (n - 1)) / n : 0;
-  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const found = options.findIndex((o) => o.value === value);
+  const none = value === null || found < 0;
+  const index = none ? -1 : found;
 
-  // Thumb position in "segments" (0..n-1), so labels can interpolate against it.
-  const pos = useSharedValue(index);
+  // Thumb position in "segments" (0..n-1), so labels can interpolate against
+  // it. Parked far off to the left when nothing is selected.
+  const pos = useSharedValue(none ? NONE_POS : index);
+  const wasNone = useRef(none);
   const segWidth = useSharedValue(segW);
   const ready = useSharedValue(0);
+  // Pressing the selected segment squeezes the thumb (iOS behaviour);
+  // pressing another one dims its label. Both respond on touch-down.
+  const thumbHeld = useSharedValue(0);
 
   useEffect(() => {
     segWidth.set(segW);
   }, [segW, segWidth]);
 
   useEffect(() => {
-    // Jump (don't animate) to the initial position before the first layout.
-    pos.set(ready.get() ? withSpring(index, spring.snappy) : index);
+    // Jump (don't animate) to the initial position before the first layout,
+    // and on the first pick after "nothing selected" (no fly-in from offstage).
+    const jump = !ready.get() || wasNone.current || index < 0;
+    pos.set(index < 0 ? NONE_POS : jump ? index : withSpring(index, spring.snappy));
+    wasNone.current = index < 0;
   }, [index, pos, ready]);
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -69,8 +83,11 @@ export function Segmented<T extends string>({
 
   const thumbStyle = useAnimatedStyle(() => ({
     width: segWidth.value,
-    opacity: segWidth.value > 0 ? 1 : 0,
-    transform: [{ translateX: pad + pos.value * (segWidth.value + gap) }],
+    opacity: segWidth.value > 0 && pos.value > -0.5 ? 1 : 0,
+    transform: [
+      { translateX: pad + pos.value * (segWidth.value + gap) },
+      { scale: 1 - 0.05 * thumbHeld.value },
+    ],
   }));
 
   const activeText = chips ? "#FFFFFF" : color.forest;
@@ -79,6 +96,7 @@ export function Segmented<T extends string>({
   return (
     <View
       onLayout={onLayout}
+      accessibilityRole="tablist"
       style={{
         height: h + pad * 2,
         borderRadius: innerRadius + pad,
@@ -111,12 +129,12 @@ export function Segmented<T extends string>({
             left: 0,
             height: h,
             borderRadius: innerRadius,
-            backgroundColor: chips ? color.teal : color.surface,
+            backgroundColor: chips ? color.accent : color.surface,
           },
           chips
             ? null
             : {
-                shadowColor: color.forest,
+                shadowColor: "#000",
                 shadowOpacity: 0.1,
                 shadowRadius: 6,
                 shadowOffset: { width: 0, height: 2 },
@@ -128,9 +146,17 @@ export function Segmented<T extends string>({
 
       <View style={{ position: "absolute", inset: pad, flexDirection: "row", gap }}>
         {options.map((o, i) => (
-          <Pressable
+          <Tappable
             key={o.value}
-            accessibilityRole="button"
+            dim={i !== index}
+            scaleTo={1}
+            onPressIn={() => {
+              if (i === index) thumbHeld.set(withSpring(1, spring.snappy));
+            }}
+            onPressOut={() => {
+              thumbHeld.set(withSpring(0, spring.release));
+            }}
+            accessibilityRole="tab"
             accessibilityState={{ selected: i === index }}
             onPress={() => {
               if (o.value === value) return;
@@ -140,7 +166,7 @@ export function Segmented<T extends string>({
             style={{
               flex: 1,
               flexDirection: "row",
-              gap: 7,
+              gap: 8,
               alignItems: "center",
               justifyContent: "center",
               paddingHorizontal: 2,
@@ -162,7 +188,7 @@ export function Segmented<T extends string>({
               active={activeText}
               idle={idleText}
             />
-          </Pressable>
+          </Tappable>
         ))}
       </View>
     </View>
@@ -189,7 +215,13 @@ function SegmentLabel({
     return { color: interpolateColor(near, [0, 1], [idle, active]) };
   });
   return (
-    <Animated.Text numberOfLines={1} style={[{ fontFamily: font.medium, fontSize }, style]}>
+    <Animated.Text
+      numberOfLines={1}
+      maxFontSizeMultiplier={1.4}
+      adjustsFontSizeToFit
+      minimumFontScale={0.8}
+      style={[{ fontFamily: font.medium, fontSize }, style]}
+    >
       {label}
     </Animated.Text>
   );

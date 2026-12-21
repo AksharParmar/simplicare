@@ -64,7 +64,7 @@ export function AiConsentSheet({ visible, purpose, onAllow, onDecline, onClose, 
   }, [onHidden]);
 
   const finishClose = useCallback(() => {
-    // A reopen may have raced the exit animation — only unmount if still closed.
+    // A reopen may have raced the exit animation, so only unmount if still closed.
     if (visibleRef.current) return;
     setMounted(false);
     onHiddenRef.current?.();
@@ -191,6 +191,6 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   rowText: { flex: 1, fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: color.ink },
-  link: { fontFamily: font.medium, fontSize: 14, color: color.teal },
+  link: { fontFamily: font.medium, fontSize: 14, color: color.accent },
   secondary: { fontFamily: font.medium, fontSize: 15, color: color.gray },
 });

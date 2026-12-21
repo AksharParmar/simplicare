@@ -53,10 +53,10 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
         <Text style={labelStyle}>Days</Text>
         {every ? (
-          <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.teal }}>Every day</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.accent }}>Every day</Text>
         ) : (
           <Pressable onPress={() => onChange([])} hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }} accessibilityRole="button">
-            <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.teal }}>Set to every day</Text>
+            <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.accent }}>Set to every day</Text>
           </Pressable>
         )}
       </View>
@@ -80,7 +80,7 @@ export function WeekdayPicker({ value, onChange }: { value: number[]; onChange: 
                 justifyContent: "center",
                 borderWidth: 1,
                 borderColor: on ? color.teal : color.inputBorder,
-                backgroundColor: on ? (every ? color.pale : color.teal) : color.surface,
+                backgroundColor: on ? (every ? color.pale : color.accent) : color.surface,
               }}
             >
               <Text
@@ -119,7 +119,7 @@ export function FollowUpToggle({ value, onChange }: { value: boolean; onChange: 
         <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }}>Remind me again</Text>
         <Text style={hintStyle}>One more nudge 30 minutes later if it isn&apos;t checked off.</Text>
       </View>
-      <Toggle value={value} onValueChange={onChange} />
+      <Toggle label="Remind me again" value={value} onValueChange={onChange} />
     </View>
   );
 }
@@ -143,7 +143,7 @@ export function CourseField({
     return (
       <Pressable onPress={onOpen} hitSlop={10} accessibilityRole="button" style={linkRow}>
         <Icon name="Calendar" size={15} color={color.teal} strokeWidth={1.8} />
-        <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Add an end date</Text>
+        <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.accent }}>Add an end date</Text>
       </Pressable>
     );
   }

@@ -9,13 +9,13 @@ import { AnimatedModal, type CloseModal } from "../src/components/layout/Animate
 import { Button } from "../src/components/primitives/Button";
 import { GlassCard } from "../src/components/primitives/GlassCard";
 import { Icon } from "../src/components/primitives/Icon";
-import { color, font } from "../src/theme/tokens";
+import { color, font, track } from "../src/theme/tokens";
 import { haptic } from "../src/utils/haptics";
 
 type NavState = { index?: number; routes: NavRoute[] };
 type NavRoute = { name: string; params?: object; state?: NavState };
 
-// How many screens of this med (its detail and edit) sit on top of a stack —
+// How many screens of this med (its detail and edit) sit on top of a stack,
 // i.e. it was deleted from Edit. Searches the whole tree rather than assuming
 // where the app stack lives. 0 when none are open (deleted from the Meds
 // list): just close the dialog.
@@ -93,7 +93,7 @@ export default function DeleteMedication() {
               <Icon name="Trash2" size={26} color={color.danger} />
             </View>
             <Text
-              style={{ fontFamily: font.serif, fontSize: 23, color: color.ink, textAlign: "center" }}
+              style={{ fontFamily: font.serif, fontSize: 22, letterSpacing: track(22), color: color.ink, textAlign: "center" }}
             >
               Remove {params.name ?? "this medication"}?
             </Text>

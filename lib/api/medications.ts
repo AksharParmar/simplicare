@@ -59,10 +59,10 @@ export function toMedication(raw: RawMed, taken: boolean): Medication {
   };
 }
 
-// A single dose occurrence — one med can yield several (one per time). Used by
+// A single dose occurrence: one med can yield several (one per time). Used by
 // Home and the calendar to show/track each dose independently.
 export type Dose = {
-  key: string; // `${medId}@${timeHHmm}` — also the per-dose adherence identity
+  key: string; // `${medId}@${timeHHmm}`, also the per-dose adherence identity
   med: Medication;
   timeHHmm: string;
   timeLabel: string;
@@ -90,7 +90,7 @@ export function expandDoses(meds: Medication[]): Dose[] {
   return doses.sort((a, b) => a.timeHHmm.localeCompare(b.timeHHmm));
 }
 
-// Doses that fall on a specific date — drops interval meds not active that day.
+// Doses that fall on a specific date. Drops interval meds not active that day.
 export function expandDosesForDate(meds: Medication[], date: Dayjs): Dose[] {
   return expandDoses(meds.filter((m) => isActiveOn(m, date)));
 }
@@ -116,7 +116,7 @@ export function prettyFrequency(freq: string): string {
 }
 
 // Start of the (local) day a med was created, or null when the record has no
-// usable timestamp — callers then treat it as having no lower bound.
+// usable timestamp. Callers then treat it as having no lower bound.
 export function createdDayOf(med: Medication): Dayjs | null {
   if (!med.createdAt) return null;
   const d = dayjs(med.createdAt);
@@ -175,7 +175,7 @@ export type DayTally = { scheduled: number; taken: number };
 // intervals) and how many of those were taken. Today matches doses by exact
 // time, like Home's checkboxes. Past days count a med's taken records up to
 // its scheduled count instead, so editing a dose time later doesn't turn
-// history into "missed" — past doses can't be re-checked at the new time.
+// history into "missed"; past doses can't be re-checked at the new time.
 export function tallyDay(meds: Medication[], date: Dayjs, index: TakenIndex): DayTally {
   const doses = expandDosesForDate(meds, date);
   const perMed = index.get(date.format("YYYY-MM-DD"));

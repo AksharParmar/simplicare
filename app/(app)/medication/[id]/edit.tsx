@@ -1,8 +1,9 @@
 // Add / edit a medication.
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -11,7 +12,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Medication, toMedication } from "../../../../lib/api/medications";
 import { rescheduleAllReminders } from "../../../../lib/notifications";
@@ -33,7 +34,9 @@ import { Button } from "../../../../src/components/primitives/Button";
 import { Field } from "../../../../src/components/primitives/Field";
 import { Icon } from "../../../../src/components/primitives/Icon";
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
+import { LoadError } from "../../../../src/components/feature/LoadError";
 import { color, font } from "../../../../src/theme/tokens";
+import { layoutSpring } from "../../../../src/theme/motion";
 import { haptic } from "../../../../src/utils/haptics";
 import {
   hasDuplicateTimes,
@@ -43,7 +46,7 @@ import {
 } from "../../../../src/utils/time";
 
 // Conditional fields fade in/out while the fields below glide to make room.
-const layout = LinearTransition.springify().damping(24).stiffness(260);
+const layout = layoutSpring();
 const fieldIn = FadeIn.duration(200);
 const fieldOut = FadeOut.duration(120);
 
@@ -74,6 +77,10 @@ export default function MedicationEdit() {
   const perDay = freq === "once" || freq === "twice" || freq === "thrice";
   const supplement = kind === "supplement";
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // The form as loaded, to tell real edits from an untouched form.
+  const [initialForm, setInitialForm] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
   const doseRef = useRef<TextInputInstance>(null);
@@ -113,15 +120,74 @@ export default function MedicationEdit() {
       setLoadedKind(m.kind);
       setWeekdays(m.weekdays ?? []);
       setFollowUp(m.followUp);
+      setInitialForm(JSON.stringify([
+        m.name.trim(),
+        m.dose.trim(),
+        f,
+        f === "custom" ? doc.frequency.trim() : "",
+        f === "everyX" ? (intervalDaysOf(doc.frequency) ?? 2) : 2,
+        m.times,
+        (m.note ?? "").trim(),
+        m.kind,
+        m.asNeeded,
+        m.endDate ?? "",
+        m.weekdays ?? [],
+        m.followUp,
+      ]));
       setMed(m);
+      setLoadError(false);
     }).catch((e) => {
-      // Deleted underneath us (the delete flow pops this screen).
+      // Usually deleted underneath us (the delete flow pops this screen);
+      // otherwise a failed fetch, which gets a retry instead of a skeleton.
       if (__DEV__) console.warn("[edit] load failed", e);
+      if (!cancelled) setLoadError(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [params.id, store]);
+  }, [params.id, store, loadAttempt]);
+
+  // Unsaved edits: back / swipe-back ask before throwing them away.
+  const formSnapshot = JSON.stringify([
+    name.trim(),
+    dose.trim(),
+    freq,
+    customFreq.trim(),
+    intervalDays,
+    times,
+    note.trim(),
+    kind,
+    asNeeded,
+    endDate ?? "",
+    weekdays,
+    followUp,
+  ]);
+  const dirty = initialForm !== null && formSnapshot !== initialForm;
+  // Saving or deleting leaves on purpose; that isn't abandoning edits.
+  const [leaving, setLeaving] = useState(false);
+  // Back from the delete prompt (cancelled): guard edits again.
+  useFocusEffect(
+    useCallback(() => {
+      setLeaving(false);
+    }, [])
+  );
+  const disableLeaveGuard = usePreventRemove(dirty && !saving && !leaving, ({ repeat }) => {
+    Alert.alert("Discard changes?", `Your edits to this ${supplement ? "supplement" : "medication"} will be lost.`, [
+      { text: "Keep editing", style: "cancel" },
+      {
+        text: "Discard",
+        style: "destructive",
+        onPress: () => {
+          setLeaving(true);
+          repeat();
+        },
+      },
+    ]);
+  });
+  const leaveOnPurpose = () => {
+    setLeaving(true);
+    disableLeaveGuard();
+  };
 
   const fail = (msg: string) => {
     haptic.error();
@@ -149,7 +215,7 @@ export default function MedicationEdit() {
 
     setSaving(true);
     try {
-      const updated = await store.meds.update(med.id, {
+      await store.meds.update(med.id, {
         name: name.trim(),
         dosage: dose.trim(),
         frequency: asNeeded
@@ -171,13 +237,14 @@ export default function MedicationEdit() {
       });
       await rescheduleAllReminders(await store.meds.list());
       haptic.success();
+      leaveOnPurpose();
       // Pop back to the detail screen (it refreshes in place on focus).
       // Replacing used to leave a second copy of the detail screen underneath.
       if (router.canGoBack()) router.back();
       else router.replace(`/(app)/medication/${med.id}` as never);
     } catch (e) {
-      const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Failed to save.";
-      fail(msg);
+      if (__DEV__) console.warn("[edit] save failed", e);
+      fail("Couldn't save your changes. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -189,9 +256,18 @@ export default function MedicationEdit() {
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
           <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
             <NavHeader title={supplement ? "Edit supplement" : "Edit medication"} onBack={() => router.back()} />
-            <View style={{ gap: 16, marginTop: 8 }}>
+            {loadError ? (
+              <LoadError
+                title="Couldn't load this item"
+                onRetry={() => {
+                  setLoadError(false);
+                  setLoadAttempt((n) => n + 1);
+                }}
+              />
+            ) : (
+            <View accessible accessibilityLabel="Loading" style={{ gap: 16, marginTop: 8 }}>
               {[0, 1].map((i) => (
-                <View key={i} style={{ gap: 7 }}>
+                <View key={i} style={{ gap: 8 }}>
                   <Skeleton width={110} height={13} radius={6} />
                   <Skeleton height={52} radius={14} />
                 </View>
@@ -199,6 +275,7 @@ export default function MedicationEdit() {
               <Skeleton height={44} radius={14} />
               <Skeleton height={52} radius={14} />
             </View>
+            )}
           </View>
         </SafeAreaView>
       </LightBackground>
@@ -269,7 +346,7 @@ export default function MedicationEdit() {
               {asNeeded ? null : (
               <Animated.View entering={fieldIn} exiting={fieldOut} layout={layout} style={{ gap: 16 }}>
               <View>
-                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 8 }}>
                   Frequency
                 </Text>
                 <FrequencyPicker value={freq} onChange={onChangeFreq} />
@@ -292,7 +369,7 @@ export default function MedicationEdit() {
               ) : null}
 
               <Animated.View layout={layout}>
-                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 7 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginBottom: 8 }}>
                   {times.length > 1 ? "Times" : "Time"}
                 </Text>
                 <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
@@ -353,7 +430,11 @@ export default function MedicationEdit() {
               <Animated.View layout={layout}>
                 <Button
                   variant="danger"
-                  onPress={() => router.push(`/delete-medication?id=${med.id}&name=${encodeURIComponent(med.name)}` as never)}
+                  onPress={() => {
+                    // Deleting pops this screen; that isn't "leaving edits".
+                    leaveOnPurpose();
+                    router.push(`/delete-medication?id=${med.id}&name=${encodeURIComponent(med.name)}` as never);
+                  }}
                   leftIcon={<Icon name="Trash2" size={18} color={color.danger} />}
                   style={{ marginTop: 4 }}
                 >

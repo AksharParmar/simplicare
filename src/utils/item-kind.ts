@@ -17,7 +17,7 @@ export const KIND_ICON: Record<ItemKind, IconName> = {
 };
 
 export const KIND_TINT: Record<ItemKind, { fg: string; bg: string }> = {
-  medication: { fg: color.teal, bg: color.pale },
+  medication: { fg: color.accent, bg: color.pale },
   supplement: { fg: color.honey, bg: color.honeyPale },
 };
 
@@ -34,7 +34,7 @@ export function focusCopy(focus: Focus) {
         tab: "Routine",
         listTitle: "My routine",
         itemNoun: "supplement",
-        emptyTitle: "No supplements\nyet.",
+        emptyTitle: "No supplements yet",
         emptyBody: "Add your vitamins and supplements and we'll give you a gentle nudge each day.",
         addCta: "Add supplement",
       };
@@ -43,7 +43,7 @@ export function focusCopy(focus: Focus) {
         tab: "Meds",
         listTitle: "Meds & supplements",
         itemNoun: "item",
-        emptyTitle: "Nothing scheduled\nyet.",
+        emptyTitle: "Nothing scheduled yet",
         emptyBody: "Add a medication or supplement and we'll remind you when it's time.",
         addCta: "Add an item",
       };
@@ -52,7 +52,7 @@ export function focusCopy(focus: Focus) {
         tab: "Meds",
         listTitle: "My medications",
         itemNoun: "medication",
-        emptyTitle: "Nothing scheduled\nyet.",
+        emptyTitle: "No medications yet",
         emptyBody: "Add your first medication and we'll remind you when it's time.",
         addCta: "Add medication",
       };

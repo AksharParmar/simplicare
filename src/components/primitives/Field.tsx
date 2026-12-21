@@ -3,6 +3,7 @@ import { LinearGradient } from "expo-linear-gradient";
 import type { ReactNode, Ref } from "react";
 import { useEffect, useState } from "react";
 import {
+  AccessibilityInfo,
   Platform,
   StyleSheet,
   Text,
@@ -20,6 +21,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { useReduceTransparency } from "../../hooks/useReduceTransparency";
 import { timing } from "../../theme/motion";
 import { color, font, radius } from "../../theme/tokens";
 
@@ -79,10 +81,11 @@ export function Field({
   const credential = secureTextEntry || keyboardType === "email-address";
   const correct = autoCorrect ?? !credential;
   const [focused, setFocused] = useState(false);
+  const reduceTransparency = useReduceTransparency();
 
   const labelColor = glass ? color.whiteAlpha.a70 : color.gray;
   const textColor = glass ? "#FFFFFF" : color.ink;
-  const placeholderColor = glass ? color.whiteAlpha.a60 : "#9A9890";
+  const placeholderColor = glass ? color.whiteAlpha.a60 : color.placeholder;
 
   // Glass fields frost the background (real blur on iOS; Android's BlurView
   // ignores rounded clipping, so it gets a denser tint) and focus in sage, which
@@ -90,7 +93,7 @@ export function Field({
   const idleBorder = glass ? color.whiteAlpha.a22 : color.inputBorder;
   const focusBorder = glass ? color.sage : color.teal;
   const backgroundColor = glass
-    ? Platform.OS === "ios"
+    ? Platform.OS === "ios" && !reduceTransparency
       ? color.whiteAlpha.a05
       : color.whiteAlpha.a10
     : color.surface;
@@ -114,7 +117,7 @@ export function Field({
       <Text
         accessibilityElementsHidden
         importantForAccessibility="no"
-        style={{ fontFamily: font.regular, fontSize: 13, color: labelColor, marginBottom: 7 }}
+        style={{ fontFamily: font.regular, fontSize: 13, color: labelColor, marginBottom: 8 }}
       >
         {label}
       </Text>
@@ -130,7 +133,7 @@ export function Field({
         <Animated.View style={[styles.wrap, glass && styles.clip, { backgroundColor }, borderStyle]}>
           {glass ? (
             <>
-              {Platform.OS === "ios" ? (
+              {Platform.OS === "ios" && !reduceTransparency ? (
                 <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
               ) : null}
               <LinearGradient
@@ -170,10 +173,10 @@ export function Field({
               fontFamily: font.regular,
               fontSize: 16,
               color: textColor,
-              paddingHorizontal: 15,
-              height: multiline ? undefined : 52,
-              minHeight: multiline ? 80 : undefined,
-              paddingVertical: multiline ? 12 : 0,
+              paddingHorizontal: 16,
+              // minHeight so large Dynamic Type grows the field, not clips it.
+              minHeight: multiline ? 80 : 52,
+              paddingVertical: 12,
             }}
           />
           {right ? <View style={{ paddingRight: 12 }}>{right}</View> : null}
@@ -189,6 +192,10 @@ export function Field({
 // Reserves two lines (most messages wrap to at most two on a phone), so the
 // button below never shifts when an error appears or clears.
 export function FormError({ message, glass = false }: { message: string | null; glass?: boolean }) {
+  // VoiceOver ignores live regions; speak the message when it appears.
+  useEffect(() => {
+    if (message && Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
   return (
     <View style={{ minHeight: 36 }}>
       {message ? (
@@ -197,7 +204,6 @@ export function FormError({ message, glass = false }: { message: string | null; 
           exiting={FadeOut.duration(120)}
           accessibilityRole="alert"
           accessibilityLiveRegion="polite"
-          numberOfLines={2}
           style={{
             fontFamily: font.regular,
             fontSize: 13,

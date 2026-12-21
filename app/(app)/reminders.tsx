@@ -22,7 +22,7 @@ import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Toggle } from "../../src/components/primitives/Toggle";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 export default function RemindersScreen() {
   const router = useRouter();
@@ -106,7 +106,7 @@ export default function RemindersScreen() {
         >
           <NavHeader title="Reminders" onBack={() => router.back()} />
 
-          <Text style={{ fontFamily: font.serif, fontSize: 34, color: color.ink, marginTop: 8 }}>
+          <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: color.ink, marginTop: 8 }}>
             Get a nudge when{"\n"}it&apos;s time.
           </Text>
           <Text style={{ fontFamily: font.regular, fontSize: 15, color: color.gray, marginTop: 8 }}>
@@ -136,7 +136,7 @@ export default function RemindersScreen() {
                   Notify me when a dose is due
                 </Text>
               </View>
-              <Toggle value={enabled} onValueChange={onToggle} />
+              <Toggle label="Daily reminders" value={enabled} onValueChange={onToggle} />
             </View>
             <View
               style={{
@@ -161,7 +161,7 @@ export default function RemindersScreen() {
                   Names can appear on your lock screen
                 </Text>
               </View>
-              <Toggle value={showNames} onValueChange={onToggleNames} />
+              <Toggle label="Show medication names" value={showNames} onValueChange={onToggleNames} />
             </View>
           </View>
 
@@ -174,7 +174,7 @@ export default function RemindersScreen() {
                   ring.
                 </Text>
               </View>
-              <Toggle value={quiet.enabled} onValueChange={(v) => onChangeQuiet({ ...quiet, enabled: v })} />
+              <Toggle label="Quiet hours" value={quiet.enabled} onValueChange={(v) => onChangeQuiet({ ...quiet, enabled: v })} />
             </View>
             {quiet.enabled ? (
               <View style={{ gap: 10, marginTop: 14 }}>

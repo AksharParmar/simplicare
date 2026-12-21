@@ -1,20 +1,20 @@
 <!--
 ============================================================================
-READY TO PUBLISH — all blanks filled (Akshar Media LLC · Pennsylvania ·
+READY TO PUBLISH. All blanks filled (Akshar Media LLC · Pennsylvania ·
 support@simplicare.com · effective July 21, 2026). Business address
-intentionally omitted (none yet) — add a mailing address in §12 later if a
+intentionally omitted (none yet). Add a mailing address in §12 later if a
 store or law requires one.
 
-NOT legal advice — for a health-related app, have a lawyer do a quick review.
+NOT legal advice. For a health-related app, have a lawyer do a quick review.
 
 Publish it: paste into GitHub Pages / a public Notion page / any host, and put
-that URL in Google Play (Store listing + Data Safety) and App Store Connect —
-both require a working privacy-policy URL. Keep src/content/privacy.ts (the
+that URL in Google Play (Store listing + Data Safety) and App Store Connect.
+Both require a working privacy-policy URL. Keep src/content/privacy.ts (the
 in-app copy) in sync when this changes.
 ============================================================================
 -->
 
-# SimpliCare — Privacy Policy
+# SimpliCare Privacy Policy
 
 **Effective date:** July 21, 2026
 
@@ -56,7 +56,7 @@ mode) or on our backend provider (cloud mode).
 **AI assistant messages (cloud mode only).** When you chat with the assistant,
 your messages and your medication list are sent to our AI provider (see §4) to
 generate a response. Your conversation is also saved **locally on your device**
-so you can see your recent history — it is **automatically deleted after 7 days**
+so you can see your recent history. It is **automatically deleted after 7 days**
 and is not stored on our servers.
 
 **Label scan images (cloud mode only).** When you scan a prescription label, the
@@ -107,9 +107,9 @@ device's operating system; neither receives the health data you enter.
 
 ## 5. App permissions
 
-- **Camera** — only to scan a prescription label you choose to scan.
-- **Photos** — only to set a profile photo you choose to add.
-- **Notifications** — to deliver the medication reminders you set.
+- **Camera:** only to scan a prescription label you choose to scan.
+- **Photos:** only to set a profile photo you choose to add.
+- **Notifications:** to deliver the medication reminders you set.
 
 You can change or revoke any of these in your device settings at any time.
 

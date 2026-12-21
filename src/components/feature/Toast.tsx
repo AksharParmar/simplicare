@@ -7,7 +7,8 @@
 // Dynamic Island, right where every screen's NavHeader (back button + title)
 // lives, so it covered them. Down here it floats just above the tab bar on the
 // tab screens, above the home indicator elsewhere, and above the keyboard when
-// one is open. It never takes touches.
+// one is open. It never takes touches, except a toast with an action (Undo):
+// then only the pill itself is tappable, never the strip around it.
 //
 // Motion is driven by a shared value rather than entering/exiting layout
 // animations: those started from the wrong frame on the first render (the pill
@@ -23,27 +24,30 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { AccessibilityInfo, Keyboard, Platform, Text, View } from "react-native";
+import { AccessibilityInfo, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import Animated, {
   Extrapolation,
   interpolate,
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { spring, timing } from "../../theme/motion";
+import { spring } from "../../theme/motion";
 import { color, font } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
 
 type Kind = "info" | "error";
-type ToastFn = (kind: Kind, msg: string) => void;
+type ToastAction = { label: string; onPress: () => void };
+type ToastFn = (kind: Kind, msg: string, opts?: { action?: ToastAction }) => void;
 
+// A plain confirmation can go quickly; an error or an offer to undo has to
+// stay long enough to read and reach.
 const VISIBLE_MS = 2400;
+const LONG_VISIBLE_MS = 5000;
 // Space between the pill and whatever it floats above.
 const GAP = 12;
 // How far below its resting spot the pill starts / ends.
@@ -99,7 +103,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const insets = useSafeAreaInsets();
   const clearance = useSyncExternalStore(subscribeClearance, getClearance, getClearance);
   const keyboard = useKeyboardHeight();
-  const [toast, setToast] = useState<{ id: number; kind: Kind; msg: string } | null>(null);
+  const [toast, setToast] = useState<{ id: number; kind: Kind; msg: string; action?: ToastAction } | null>(
+    null
+  );
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const nextId = useRef(0);
   // 0 = hidden (below its spot, transparent), 1 = resting.
@@ -110,27 +116,38 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setToast((t) => (t && t.id === id ? null : t));
   }, []);
 
+  // Sinks back the way it came (same path in and out).
+  const hide = useCallback(
+    (id: number) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      progress.set(
+        withSpring(0, spring.dismiss, (done) => {
+          if (done) scheduleOnRN(clear, id);
+        })
+      );
+    },
+    [clear, progress]
+  );
+
   const show = useCallback<ToastFn>(
-    (kind, msg) => {
+    (kind, msg, opts) => {
       if (kind === "error") haptic.error();
       if (timer.current) clearTimeout(timer.current);
       nextId.current += 1;
       const id = nextId.current;
-      setToast({ id, kind, msg });
+      const action = opts?.action;
+      setToast({ id, kind, msg, action });
       // VoiceOver ignores live regions; Android reads the one below.
-      if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(msg);
+      if (Platform.OS === "ios") {
+        AccessibilityInfo.announceForAccessibility(action ? `${msg}. ${action.label} available.` : msg);
+      }
       // (Re)play the entrance from the bottom, even if a toast is showing.
       progress.set(0);
       progress.set(withSpring(1, spring.sheet));
-      timer.current = setTimeout(() => {
-        progress.set(
-          withTiming(0, timing.exit, (done) => {
-            if (done) scheduleOnRN(clear, id);
-          })
-        );
-      }, VISIBLE_MS);
+      timer.current = setTimeout(() => hide(id), action || kind === "error" ? LONG_VISIBLE_MS : VISIBLE_MS);
     },
-    [clear, progress]
+    [hide, progress]
   );
 
   useEffect(
@@ -156,7 +173,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={value}>
       {children}
       <View
-        pointerEvents="none"
+        pointerEvents="box-none"
         style={{
           position: "absolute",
           left: 16,
@@ -170,6 +187,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         {toast ? (
           <Animated.View
             style={pillStyle}
+            pointerEvents={toast.action ? "auto" : "none"}
             accessibilityLiveRegion="polite"
             accessibilityRole="alert"
           >
@@ -186,7 +204,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               }}
             >
               <Icon
-                name={toast.kind === "error" ? "Info" : "Check"}
+                name={toast.kind === "error" ? "CircleAlert" : "Check"}
                 size={16}
                 color={toast.kind === "error" ? color.danger : color.teal}
                 strokeWidth={2.2}
@@ -198,10 +216,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   color: toast.kind === "error" ? color.danger : color.forest,
                   flexShrink: 1,
                 }}
-                numberOfLines={2}
+                numberOfLines={3}
               >
                 {toast.msg}
               </Text>
+              {toast.action ? (
+                <Pressable
+                  onPress={() => {
+                    const { id, action } = toast;
+                    haptic.light();
+                    hide(id);
+                    action?.onPress();
+                  }}
+                  hitSlop={{ top: 12, bottom: 12, left: 8, right: 12 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={toast.action.label}
+                  style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1, paddingLeft: 8 })}
+                >
+                  <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal2 }}>
+                    {toast.action.label}
+                  </Text>
+                </Pressable>
+              ) : null}
             </GlassCard>
           </Animated.View>
         ) : null}

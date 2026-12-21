@@ -6,7 +6,7 @@ import type { Store } from "./types";
 
 const StoreContext = createContext<Store | null>(null);
 
-// Returned when the store is read mid-sign-out — for the one render tick
+// Returned when the store is read mid-sign-out, for the one render tick
 // between `setUser(null)` and the nav gate swapping routes. Reads return
 // empty so screens render quietly; writes throw because any write attempt
 // in this state is a real bug to surface.

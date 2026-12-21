@@ -1,18 +1,22 @@
-// Landing screen: stacked pill actions (get started / sign in / use without an
-// account) under the wordmark, with the legal links pinned to the bottom.
+// Welcome screen: a live preview of Home, the one-line promise, and a single
+// "Get started". Signing in and accounts come at the end of onboarding, not
+// here: a first-time visitor shouldn't have to pick a path before they know
+// what the app does.
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
-import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
+import Animated, { FadeIn } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { HomePreview } from "../../src/components/feature/HomePreview";
 import { LegalFooter } from "../../src/components/feature/LegalFooter";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { GlassPill } from "../../src/components/primitives/GlassPill";
+import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { enterUp } from "../../src/theme/motion";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
-// Entrance choreography: wordmark settles first, then the tagline, then each
-// action springs up a beat (~90ms) behind the last.
-const enter = (i: number) => enterUp(i, 140);
+// Entrance choreography: wordmark, then the preview, then copy and the action,
+// each a beat (~90ms) behind the last.
+const enter = (i: number) => enterUp(i, 120);
 
 export default function SplashScreen() {
   const router = useRouter();
@@ -20,54 +24,49 @@ export default function SplashScreen() {
   return (
     <ForestBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
-        <View style={{ flex: 1, alignItems: "center", justifyContent: "flex-end", paddingHorizontal: 32 }}>
+        <Animated.View entering={enter(0)} style={{ alignItems: "center", paddingTop: 12 }}>
+          <Wordmark size={30} light />
+        </Animated.View>
+
+        <Animated.View entering={enter(1)} style={{ flex: 1, paddingHorizontal: 40, paddingVertical: 22 }}>
+          <HomePreview />
+        </Animated.View>
+
+        <View style={{ paddingHorizontal: 32, paddingBottom: 22 }}>
           <Animated.Text
-            entering={FadeInDown.springify().damping(20).stiffness(120).delay(60)}
+            entering={enter(2)}
             style={{
               fontFamily: font.serif,
-              fontSize: 60,
+              fontSize: 36,
+              letterSpacing: track(36),
+              lineHeight: 40,
               color: "#fff",
               textAlign: "center",
-              includeFontPadding: false,
             }}
-            numberOfLines={1}
           >
-            Simpli
-            <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>care</Text>
-            <Text style={{ color: color.sage }}>.</Text>
+            Never miss a{" "}
+            <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>dose</Text>.
           </Animated.Text>
           <Animated.Text
-            entering={enter(1)}
+            entering={enter(3)}
             style={{
-              fontFamily: font.light,
-              fontSize: 17,
+              fontFamily: font.regular,
+              fontSize: 16,
               color: color.whiteAlpha.a70,
-              marginTop: 12,
-              marginBottom: 56,
+              textAlign: "center",
+              marginTop: 10,
+              marginBottom: 26,
             }}
           >
-            Your health, simplified.
+            Gentle reminders for every medication,{"\n"}kept private on your phone.
           </Animated.Text>
-        </View>
-
-        <View style={{ paddingHorizontal: 40, paddingBottom: 22, gap: 10 }}>
-          <Animated.View entering={enter(2)}>
-            <GlassPill tone="light" shimmer onPress={() => router.push("/(auth)/onboarding/1" as never)}>
+          <Animated.View entering={enter(4)} style={{ paddingHorizontal: 8 }}>
+            <GlassPill tone="light" onPress={() => router.push("/(auth)/onboarding/1" as never)}>
               Get started
             </GlassPill>
           </Animated.View>
-          <Animated.View entering={enter(3)}>
-            <GlassPill onPress={() => router.push("/(auth)/sign-in" as never)}>
-              I already have an account
-            </GlassPill>
-          </Animated.View>
-          <Animated.View entering={enter(4)}>
-            <GlassPill onPress={() => router.push("/(auth)/local-setup" as never)}>
-              Use without an account
-            </GlassPill>
-          </Animated.View>
           <Animated.View entering={FadeIn.duration(400).delay(640)}>
-            <LegalFooter style={{ marginTop: 14 }} />
+            <LegalFooter style={{ marginTop: 16 }} />
           </Animated.View>
         </View>
       </SafeAreaView>

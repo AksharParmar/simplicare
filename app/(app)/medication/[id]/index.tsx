@@ -26,9 +26,10 @@ import { Icon } from "../../../../src/components/primitives/Icon";
 import { Pill } from "../../../../src/components/primitives/Pill";
 import { SectionLabel } from "../../../../src/components/primitives/SectionLabel";
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
+import { LoadError } from "../../../../src/components/feature/LoadError";
 import { usePressScale } from "../../../../src/hooks/usePressScale";
 import { pressScale, spring } from "../../../../src/theme/motion";
-import { color, font } from "../../../../src/theme/tokens";
+import { color, font, track } from "../../../../src/theme/tokens";
 import { haptic } from "../../../../src/utils/haptics";
 import { formatHHmmTo12h } from "../../../../src/utils/time";
 
@@ -95,7 +96,7 @@ function MiniGraph({ days }: { days: DayMark[] }) {
 // Cold-load placeholder in the shape of the screen below.
 function DetailSkeleton() {
   return (
-    <View style={{ paddingHorizontal: 24, paddingTop: 60, gap: 16 }}>
+    <View accessible accessibilityLabel="Loading" style={{ paddingHorizontal: 24, paddingTop: 60, gap: 16 }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
         <Skeleton width={52} height={52} radius={15} />
         <Skeleton width="60%" height={34} radius={10} />
@@ -147,6 +148,9 @@ export default function MedicationDetail() {
   // Only the first (cold) load shows a placeholder; refreshes on focus (e.g.
   // back from Edit) update the content in place instead of blanking it.
   const [med, setMed] = useState<Medication | null>(null);
+  // Only when the first load fails; a failed refresh keeps the shown med.
+  const [loadError, setLoadError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [week, setWeek] = useState<Week>({
     marks: ["future", "future", "future", "future", "future", "future", "future"],
     percent: null,
@@ -164,23 +168,47 @@ export default function MedicationDetail() {
     // Set together so the graph's first render already has this week's data.
     setWeek(buildWeek(m, indexTaken(adh.filter((a) => a.medId === params.id))));
     setMed(m);
+    setLoadError(false);
   }, [params.id, store]);
 
   // The med can vanish underneath this screen (deleted from Edit); the delete
-  // flow pops this screen, so a failed refetch here is expected, not an error.
-  useFocusEffect(
-    useCallback(() => {
+  // flow pops this screen, so a failed refetch of a shown med is expected and
+  // stays quiet. A failed first load gets an error and a retry instead of an
+  // endless skeleton.
+  const tryLoad = useCallback(
+    () =>
       load().catch((e) => {
         if (__DEV__) console.warn("[detail] load failed", e);
-      });
-    }, [load])
+        setLoadError(true);
+      }),
+    [load]
+  );
+  useFocusEffect(
+    useCallback(() => {
+      tryLoad();
+    }, [tryLoad])
   );
 
   if (!med) {
     return (
       <LightBackground>
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
-          <DetailSkeleton />
+          {loadError ? (
+            <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
+              <NavHeader onBack={() => router.back()} />
+              <LoadError
+                title="Couldn't load this medication"
+                retrying={retrying}
+                onRetry={async () => {
+                  setRetrying(true);
+                  await tryLoad();
+                  setRetrying(false);
+                }}
+              />
+            </View>
+          ) : (
+            <DetailSkeleton />
+          )}
         </SafeAreaView>
       </LightBackground>
     );
@@ -241,6 +269,7 @@ export default function MedicationDetail() {
               style={{
                 fontFamily: font.serif,
                 fontSize: 34,
+                letterSpacing: track(34),
                 color: color.ink,
                 flex: 1,
                 lineHeight: 38,
@@ -273,7 +302,7 @@ export default function MedicationDetail() {
           <View style={[styles.card, { padding: 18, marginTop: 16 }]}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", marginBottom: 14 }}>
               <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
-              <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.teal }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.accent }}>
                 {week.percent === null ? "Nothing due yet" : `${week.percent}% taken`}
               </Text>
             </View>

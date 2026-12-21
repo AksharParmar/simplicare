@@ -73,7 +73,7 @@ const styles = StyleSheet.create({
     color: color.gray,
   },
   labelOn: {
-    color: color.teal,
+    color: color.accent,
     fontFamily: font.medium,
   },
 });

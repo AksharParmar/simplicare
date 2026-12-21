@@ -8,7 +8,7 @@ export const PRIVACY_POLICY_MD = `# Privacy Policy
 
 **Effective date:** ${PRIVACY_EFFECTIVE_DATE}
 
-SimpliCare ("**SimpliCare**", "**we**", "**us**") is operated by **Akshar Media LLC**. This policy explains what we collect, how we use it, and the choices you have. We built SimpliCare to collect as little as possible — you can use the core of the app **without an account**, in which case your data stays on your device.
+SimpliCare ("**SimpliCare**", "**we**", "**us**") is operated by **Akshar Media LLC**. This policy explains what we collect, how we use it, and the choices you have. We built SimpliCare to collect as little as possible. You can use the core of the app **without an account**, in which case your data stays on your device.
 
 ## The two ways you can use SimpliCare
 
@@ -17,10 +17,10 @@ SimpliCare ("**SimpliCare**", "**we**", "**us**") is operated by **Akshar Media 
 
 ## What we collect
 
-- **Account info (cloud only):** your email, the name you choose, and a password (stored only in hashed form — we never see your plaintext password).
+- **Account info (cloud only):** your email, the name you choose, and a password (stored only in hashed form, so we never see your plaintext password).
 - **Health information you enter:** medications (name, dosage, frequency, dose times, notes) and adherence records (doses marked taken, and when).
 - **Profile photo (optional):** stored on your device or, in cloud mode, on our backend.
-- **AI assistant messages (cloud only):** your messages and medication list are sent to our AI provider to generate a response. Your conversation is saved **on your device** so you can see recent history and is **automatically deleted after 7 days** — it is not stored on our servers.
+- **AI assistant messages (cloud only):** your messages and medication list are sent to our AI provider to generate a response. Your conversation is saved **on your device** so you can see recent history and is **automatically deleted after 7 days**. It is not stored on our servers.
 - **Label scan images (cloud only):** the photo is sent to our AI provider to extract the details, which pre-fill the add-medication form. We do **not** store the image on our servers.
 - **Notifications:** reminders are scheduled and delivered locally by your device.
 
@@ -28,16 +28,16 @@ We do **not** use advertising and do **not** track you across other apps. We may
 
 ## Who we share with
 
-- **Appwrite** — backend, database, storage, and authentication (United States region). https://appwrite.io/privacy
-- **Anthropic (Claude)** — powers the assistant and label scanner. Your inputs are **not used to train their models** and may be retained briefly for safety. https://www.anthropic.com/legal/privacy
+- **Appwrite:** backend, database, storage, and authentication (United States region). https://appwrite.io/privacy
+- **Anthropic (Claude):** powers the assistant and label scanner. Your inputs are **not used to train their models** and may be retained briefly for safety. https://www.anthropic.com/legal/privacy
 
 We do not sell your personal information.
 
 ## Permissions
 
-- **Camera** — only to scan a label you choose to scan.
-- **Photos** — only to set a profile photo you choose to add.
-- **Notifications** — to deliver the reminders you set.
+- **Camera:** only to scan a label you choose to scan.
+- **Photos:** only to set a profile photo you choose to add.
+- **Notifications:** to deliver the reminders you set.
 
 ## Keeping and deleting your data
 
@@ -62,7 +62,7 @@ SimpliCare, including its AI assistant, is for **informational purposes only and
 
 We may update this policy; material changes will update the effective date above. Questions or requests about your data:
 
-**Akshar Media LLC** — support@simplicare.com
+**Akshar Media LLC**, support@simplicare.com
 
 *This policy is governed by the laws of the Commonwealth of Pennsylvania, United States.*
 `;

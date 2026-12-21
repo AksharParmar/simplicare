@@ -5,7 +5,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -30,7 +29,7 @@ import { useFocusPref } from "../../../src/hooks/useFocusPref";
 import { useAiConsent } from "../../../src/hooks/useAiConsent";
 import { revokeAiConsent } from "../../../src/utils/ai-consent";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import {
   ICON_CHANGE_DEFERRED,
   resetAppIcon,
@@ -56,6 +55,8 @@ import {
   setAppIcon as savePrefIcon,
   setCalendarStyle as savePrefCalendarStyle,
 } from "../../../src/utils/profile-prefs";
+import { Tappable } from "../../../src/components/primitives/Tappable";
+import { pressScale } from "../../../src/theme/motion";
 
 export default function ProfileScreen() {
   const { user, isLocal, refreshUser, signOut, updateLocalName } = useAuth();
@@ -96,7 +97,7 @@ export default function ProfileScreen() {
     getAppIcon().then((key) => {
       setIconKey(key);
       // Android activity-alias switches can be undone by a reinstall (e.g.
-      // dev builds) — re-queue the saved choice so the launcher converges.
+      // dev builds); re-queue the saved choice so the launcher converges.
       // The swap is applied on background and skipped when already in sync.
       if (Platform.OS === "android") {
         (key === DEFAULT_ICON ? resetAppIcon() : setAlternateAppIcon(APP_ICON_ALIAS[key])).catch(
@@ -123,7 +124,7 @@ export default function ProfileScreen() {
   };
 
   // Persist the choice, then swap the real launcher icon (alternate icon on
-  // iOS; activity-alias on Android, deferred until the app is backgrounded —
+  // iOS; activity-alias on Android, deferred until the app is backgrounded,
   // see app-icon.ts). Selecting the platform default resets to the manifest
   // icon rather than enabling an alias.
   const onChangeIcon = async (key: AppIconKey) => {
@@ -253,16 +254,18 @@ export default function ProfileScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable
+                <Tappable
+                  dim
+                  scaleTo={1}
                   onPress={() => setEditingName(true)}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityHint="Edit your name"
                 >
-                  <Text style={{ fontFamily: font.serif, fontSize: 32, color: color.ink, textAlign: "center" }}>
-                    {user?.name?.trim() || "Welcome"}
+                  <Text style={{ fontFamily: font.serif, fontSize: 32, letterSpacing: track(32), color: color.ink, textAlign: "center" }}>
+                    {user?.name?.trim() || "Add your name"}
                   </Text>
-                </Pressable>
+                </Tappable>
               )}
               {isLocal ? (
                 <Pill tone="pale" leftIcon={<Icon name="Shield" size={12} color={color.forest} />}>
@@ -277,7 +280,7 @@ export default function ProfileScreen() {
 
             {/* Local: Sync to cloud CTA */}
             {isLocal ? (
-              <Pressable onPress={onSyncToCloud}>
+              <Tappable scaleTo={pressScale.card} onPress={onSyncToCloud}>
                 <GlassCard
                   variant="glassLight"
                   style={{
@@ -293,12 +296,12 @@ export default function ProfileScreen() {
                       width: 44,
                       height: 44,
                       borderRadius: 14,
-                      backgroundColor: color.teal,
+                      backgroundColor: color.accent,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <Icon name="Sparkles" size={20} color="#fff" />
+                    <Icon name="Cloud" size={20} color={color.onAccent} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }}>
@@ -312,12 +315,12 @@ export default function ProfileScreen() {
                         marginTop: 2,
                       }}
                     >
-                      Back up your data and use across devices.
+                      Back up your meds and use them on other devices
                     </Text>
                   </View>
                   <Icon name="ChevronRight" size={20} color={color.gray} />
                 </GlassCard>
-              </Pressable>
+              </Tappable>
             ) : null}
 
             {/* CARE */}
@@ -346,8 +349,8 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/(app)/stats" as never)}
               />
               <SettingRow
-                icon="Sparkles"
-                label="SimpliCare AI"
+                icon="MessageSquare"
+                label="Assistant"
                 onPress={() => router.push("/(app)/ai-chat" as never)}
               />
               <SettingRow
@@ -422,9 +425,7 @@ function SectionHeader({ children }: { children: string }) {
     <Text
       style={{
         fontFamily: font.medium,
-        fontSize: 11,
-        letterSpacing: 1,
-        textTransform: "uppercase",
+        fontSize: 13,
         color: color.gray,
         marginTop: 26,
         marginBottom: 10,

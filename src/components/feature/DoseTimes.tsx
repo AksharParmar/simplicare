@@ -1,12 +1,14 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import { Text, View } from "react-native";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { color, font } from "../../theme/tokens";
+import { layoutSpring } from "../../theme/motion";
 import { haptic } from "../../utils/haptics";
 import { nextFreeTime } from "../../utils/time";
 import { Icon } from "../primitives/Icon";
 import type { Freq } from "./FrequencyPicker";
 import { TimePicker } from "./TimePicker";
+import { Tappable } from "../primitives/Tappable";
 
 type Props = {
   freq: Freq;
@@ -18,7 +20,7 @@ const ORDINALS = ["1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th"];
 const MAX_TIMES = 8;
 
 // Rows fade in/out while the rows below glide into place.
-const rowLayout = LinearTransition.springify().damping(24).stiffness(260);
+const rowLayout = layoutSpring();
 
 function labelFor(i: number, count: number): string {
   if (count <= 1) return "Time";
@@ -71,23 +73,25 @@ export function DoseTimes({ freq, times, onChange }: Props) {
                 flexDirection: "row",
                 alignItems: "center",
                 justifyContent: "space-between",
-                marginBottom: 7,
+                marginBottom: 8,
               }}
             >
               <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>
                 {labelFor(i, times.length)}
               </Text>
               {canRemove ? (
-                <Pressable
+                <Tappable
+                  dim
+                  scaleTo={1}
                   onPress={() => removeAt(i)}
-                  hitSlop={8}
+                  hitSlop={{ top: 14, bottom: 14, left: 12, right: 12 }}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${labelFor(i, times.length)}`}
                   style={{ flexDirection: "row", alignItems: "center", gap: 4 }}
                 >
                   <Icon name="X" size={14} color={color.danger} />
                   <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.danger }}>Remove</Text>
-                </Pressable>
+                </Tappable>
               ) : null}
             </View>
           ) : null}
@@ -103,7 +107,7 @@ export function DoseTimes({ freq, times, onChange }: Props) {
 
       {canAdd ? (
         <Animated.View layout={rowLayout} entering={FadeIn.duration(200)} exiting={FadeOut.duration(120)}>
-          <Pressable
+          <Tappable
             onPress={add}
             accessibilityRole="button"
             accessibilityLabel="Add another dose time"
@@ -119,9 +123,9 @@ export function DoseTimes({ freq, times, onChange }: Props) {
               borderStyle: "dashed",
             }}
           >
-            <Icon name="Plus" size={16} color={color.teal} />
-            <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Add another time</Text>
-          </Pressable>
+            <Icon name="Plus" size={16} color={color.accent} />
+            <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.accent }}>Add another time</Text>
+          </Tappable>
         </Animated.View>
       ) : null}
     </View>

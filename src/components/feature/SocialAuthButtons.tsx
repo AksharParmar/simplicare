@@ -19,7 +19,8 @@ type Props = {
 };
 
 // Flip once Sign in with Apple is configured in Appwrite (the flow is already
-// implemented in auth-context). Until then the button shows, but inert.
+// implemented in auth-context). Before an iOS release this must be on: the
+// App Store requires it wherever Google sign-in is offered.
 const APPLE_ENABLED = false;
 
 export function SocialAuthButtons({ onSignedIn, onError, onStart, disabled }: Props) {
@@ -54,14 +55,18 @@ export function SocialAuthButtons({ onSignedIn, onError, onStart, disabled }: Pr
       >
         Continue with Google
       </GlassPill>
-      <GlassPill
-        leftIcon={<Ionicons name="logo-apple" size={19} color="#FFFFFF" />}
-        onPress={() => run("apple")}
-        loading={busy === "apple"}
-        disabled={!APPLE_ENABLED || disabled || busy !== null}
-      >
-        {APPLE_ENABLED ? "Continue with Apple" : "Apple · Coming soon"}
-      </GlassPill>
+      {/* Hidden until Sign in with Apple is configured: a disabled
+          "Coming soon" control is noise on the screen that matters most. */}
+      {APPLE_ENABLED ? (
+        <GlassPill
+          leftIcon={<Ionicons name="logo-apple" size={19} color="#FFFFFF" />}
+          onPress={() => run("apple")}
+          loading={busy === "apple"}
+          disabled={disabled || busy !== null}
+        >
+          Continue with Apple
+        </GlassPill>
+      ) : null}
     </View>
   );
 }

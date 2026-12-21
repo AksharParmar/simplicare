@@ -4,7 +4,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useFocusEffect, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
 import Animated, {
   cancelAnimation,
   Easing,
@@ -19,6 +19,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { useAuth } from "../../../lib/auth-context";
 import { AiConsentSheet } from "../../../src/components/feature/AiConsentSheet";
 import { CloudGate } from "../../../src/components/feature/CloudGate";
+import { useToast } from "../../../src/components/feature/Toast";
 import { VerifyEmailGate } from "../../../src/components/feature/VerifyEmailGate";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { NavHeader } from "../../../src/components/layout/NavHeader";
@@ -26,7 +27,7 @@ import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { usePressScale } from "../../../src/hooks/usePressScale";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import {
   type AiConsent,
   getAiConsent,
@@ -35,6 +36,8 @@ import {
   subscribeAiConsent,
 } from "../../../src/utils/ai-consent";
 import { haptic } from "../../../src/utils/haptics";
+import { Tappable } from "../../../src/components/primitives/Tappable";
+import { pressScale } from "../../../src/theme/motion";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -92,6 +95,7 @@ function LightStatusBar() {
 
 export default function ScanScreen() {
   const router = useRouter();
+  const toast = useToast();
   const { user, isLocal } = useAuth();
   const [permission, requestPermission] = useCameraPermissions();
   const cameraRef = useRef<CameraView>(null);
@@ -200,6 +204,9 @@ export default function ScanScreen() {
       if (photo?.uri) {
         router.push(`/(app)/scan/result?uri=${encodeURIComponent(photo.uri)}` as never);
       }
+    } catch (e) {
+      if (__DEV__) console.warn("[scan] capture failed", e);
+      toast("error", "Couldn't take the photo. Try again.");
     } finally {
       setCapturing(false);
     }
@@ -211,7 +218,7 @@ export default function ScanScreen() {
 
   const upload = async () => {
     haptic.light();
-    // System photo picker — no library permission needed.
+    // System photo picker: no library permission needed.
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       quality: 0.85,
@@ -220,7 +227,7 @@ export default function ScanScreen() {
     router.push(`/(app)/scan/result?uri=${encodeURIComponent(res.assets[0].uri)}` as never);
   };
 
-  // Guest users have no session to authorize the (authenticated) scan call —
+  // Guest users have no session to authorize the (authenticated) scan call;
   // prompt them to sign in before we even ask for camera permission.
   if (isLocal) {
     return (
@@ -232,14 +239,16 @@ export default function ScanScreen() {
           <CloudGate
             tone="light"
             feature="the scanner"
-            description="Label scanning is a cloud feature. Create a free account to snap a prescription label and auto-fill the medication."
+            icon="Camera"
+            description="The label photo is read on our server, so it leaves this phone. That needs an account, which is free."
+            alternative={{ label: "Add it manually instead", onPress: () => router.replace("/quick-add" as never) }}
           />
         </SafeAreaView>
       </LightBackground>
     );
   }
 
-  // Signed in but unverified — the scan function rejects these accounts.
+  // Signed in but unverified: the scan function rejects these accounts.
   if (user?.kind === "cloud" && !user.emailVerified) {
     return (
       <LightBackground>
@@ -253,7 +262,11 @@ export default function ScanScreen() {
     );
   }
 
-  // No permission yet — show the request screen.
+  // Permission was refused for good: the system won't show its prompt again,
+  // so the only way forward is Settings (or a photo, which needs no camera).
+  const blocked = permission && !permission.granted && !permission.canAskAgain;
+
+  // No permission yet: show the request screen.
   if (!permission) {
     return (
       <LightBackground>
@@ -290,8 +303,11 @@ export default function ScanScreen() {
             >
               <Icon name="Camera" size={32} color={color.teal} />
             </View>
-            <Text style={{ fontFamily: font.serif, fontSize: 28, color: color.ink, textAlign: "center" }}>
-              Camera permission needed.
+            <Text
+              accessibilityRole="header"
+              style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.ink, textAlign: "center" }}
+            >
+              {blocked ? "Camera access is off" : "Allow camera access"}
             </Text>
             <Text
               style={{
@@ -303,10 +319,19 @@ export default function ScanScreen() {
                 maxWidth: 300,
               }}
             >
-              Allow camera access so you can scan a prescription label and add the medication.
+              {blocked
+                ? "Turn on camera access for SimpliCare in Settings to scan labels, or choose a photo of the label instead."
+                : "The camera is only used to photograph a prescription label so its details can be filled in for you."}
             </Text>
-            <View style={{ width: "100%", maxWidth: 280, marginTop: 12 }}>
-              <Button onPress={requestPermission}>Allow camera</Button>
+            <View style={{ width: "100%", maxWidth: 280, marginTop: 12, gap: 10 }}>
+              {blocked ? (
+                <Button onPress={() => Linking.openSettings()}>Open Settings</Button>
+              ) : (
+                <Button onPress={requestPermission}>Allow camera</Button>
+              )}
+              <Button variant="ghost" onPress={onUpload}>
+                Choose a photo instead
+              </Button>
             </View>
           </View>
         </SafeAreaView>
@@ -322,9 +347,16 @@ export default function ScanScreen() {
       {/* Top bar */}
       <SafeAreaView edges={["top"]} style={styles.topBar}>
         <View style={{ paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Pressable onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
+          <Tappable
+            scaleTo={pressScale.icon}
+            onPress={() => router.back()}
+            hitSlop={8}
+            style={styles.iconButton}
+            accessibilityRole="button"
+            accessibilityLabel="Close scanner"
+          >
             <Icon name="X" size={22} color="#fff" />
-          </Pressable>
+          </Tappable>
           <Pill tone="glass">Scan label</Pill>
           <View style={{ width: 38 }} />
         </View>
@@ -341,7 +373,7 @@ export default function ScanScreen() {
         <Text style={styles.hint}>Line up the prescription label inside the frame</Text>
       </View>
 
-      {/* Bottom controls — the screen is a full-screen push with no tab bar,
+      {/* Bottom controls: the screen is a full-screen push with no tab bar,
           so the shutter sits just above the home indicator, in thumb reach. */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) + 28 }]}>
         {consent === "declined" ? (
@@ -359,12 +391,19 @@ export default function ScanScreen() {
           </Pressable>
         ) : null}
         <View style={styles.controlsRow}>
-          <Pressable onPress={onUpload} hitSlop={8} style={styles.sideControl}>
+          <Tappable
+            scaleTo={pressScale.icon}
+            onPress={onUpload}
+            hitSlop={8}
+            style={styles.sideControl}
+            accessibilityRole="button"
+            accessibilityLabel="Choose a photo of the label"
+          >
             <View style={styles.iconButton}>
               <Icon name="Image" size={20} color="#fff" />
             </View>
             <Text style={styles.smallLabel}>Upload</Text>
-          </Pressable>
+          </Tappable>
 
           <AnimatedPressable
             onPress={onCapture}
@@ -485,7 +524,7 @@ const styles = StyleSheet.create({
   },
   smallLabel: {
     fontFamily: font.medium,
-    fontSize: 10,
+    fontSize: 11,
     color: "#fff",
     marginTop: 6,
   },

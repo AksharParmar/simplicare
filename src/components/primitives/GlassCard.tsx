@@ -1,6 +1,7 @@
 import { BlurView } from "expo-blur";
 import type { ReactNode } from "react";
 import { Platform, StyleSheet, View, type ViewStyle } from "react-native";
+import { useReduceTransparency } from "../../hooks/useReduceTransparency";
 import { color, radius, shadow } from "../../theme/tokens";
 
 type Variant = "glass" | "glassLight";
@@ -69,14 +70,17 @@ export function GlassCard({
   // expo-blur's BlurView is unreliable on Android: it ignores the parent's
   // rounded-corner clipping and renders as a flat white/dark SQUARE inside the
   // card (the artifact seen on the This Week, calendar, and Sync cards). So on
-  // Android we skip the real blur and use a more opaque solid fill — it reads as
+  // Android we skip the real blur and use a more opaque solid fill; it reads as
   // a clean frosted surface and clips to the rounded corners correctly.
   const isAndroid = Platform.OS === "android";
+  // Reduce Transparency: no blur, near-solid fill (same as the Android path).
+  const reduceTransparency = useReduceTransparency();
+  const solid = isAndroid || reduceTransparency;
   const fill = isDark
-    ? isAndroid
+    ? solid
       ? "rgba(6,34,28,0.94)"
       : "rgba(3,32,26,0.55)"
-    : isAndroid
+    : solid
       ? "rgba(255,255,255,0.95)"
       : "rgba(255,255,255,0.66)";
   const border = isDark ? "rgba(255,255,255,0.28)" : color.whiteAlpha.a80;
@@ -98,7 +102,7 @@ export function GlassCard({
       ]}
     >
       <View style={[{ borderRadius, overflow: "hidden" }, innerFromStyle]}>
-        {!isAndroid && (
+        {!solid && (
           <BlurView
             intensity={blurIntensity}
             tint={isDark ? "dark" : "light"}

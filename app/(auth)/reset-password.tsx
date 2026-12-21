@@ -9,7 +9,7 @@ import { Button } from "../../src/components/primitives/Button";
 import { Field } from "../../src/components/primitives/Field";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { passwordError } from "../../src/utils/password";
 
 // Landing screen for the password-recovery deep link. The email link built by
@@ -40,7 +40,7 @@ export default function ResetPasswordScreen() {
       await account.updateRecovery(userId, secret, password);
       setDone(true);
     } catch {
-      // Deliberately generic — don't leak whether the account exists or the
+      // Deliberately generic: don't leak whether the account exists or the
       // token state; expiry is the overwhelmingly common cause.
       setError("This reset link is invalid or has expired. Request a new one.");
     } finally {
@@ -63,10 +63,10 @@ export default function ResetPasswordScreen() {
 
             {!linkValid ? (
               <View style={{ marginTop: 30, gap: 16 }}>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
-                  Link problem.
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
+                  That link didn’t work
                 </Text>
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a70 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a70 }}>
                   This reset link is incomplete. Open the link from your email again, or request a
                   new one.
                 </Text>
@@ -88,10 +88,10 @@ export default function ResetPasswordScreen() {
                 >
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
-                  Password updated.
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
+                  Password updated
                 </Text>
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a72 }}>
                   You can sign in with your new password now.
                 </Text>
                 <View style={{ height: 8 }} />
@@ -101,8 +101,8 @@ export default function ResetPasswordScreen() {
               </View>
             ) : (
               <>
-                <Text style={{ fontFamily: font.serif, fontSize: 38, color: "#fff", marginTop: 30 }}>
-                  Choose a new password.
+                <Text style={{ fontFamily: font.serif, fontSize: 38, letterSpacing: track(38), color: "#fff", marginTop: 30 }}>
+                  Choose a new password
                 </Text>
                 <View style={{ marginTop: 28, gap: 16 }}>
                   <Field

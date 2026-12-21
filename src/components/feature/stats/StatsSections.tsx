@@ -3,8 +3,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { color, font } from "../../../theme/tokens";
-import { KIND_ICON, KIND_LABEL, KIND_TINT } from "../../../utils/item-kind";
-import { GlassCard } from "../../primitives/GlassCard";
+import { KIND_ICON, KIND_TINT } from "../../../utils/item-kind";
 import { Icon, type IconName } from "../../primitives/Icon";
 import { SectionLabel } from "../../primitives/SectionLabel";
 import {
@@ -12,7 +11,6 @@ import {
   type CourseStat,
   type ItemStat,
   lastLoggedPhrase,
-  type MedicationStats,
   plural,
   PRN_WINDOW_DAYS,
   type SupplementStats,
@@ -24,65 +22,14 @@ const tabular = { fontVariant: ["tabular-nums" as const] };
 
 export function StatsSection({ icon, title, children }: { icon: IconName; title: string; children: ReactNode }) {
   return (
-    <View style={{ marginTop: 8 }}>
-      <SectionLabel leftIcon={<Icon name={icon} size={13} color={color.gray} strokeWidth={1.8} />}>{title}</SectionLabel>
-      {children}
-    </View>
-  );
-}
-
-// ── Medications ──
-
-export function MedicationCard({ stats }: { stats: MedicationStats }) {
-  const { percent, taken, scheduled, currentStreak, bestStreak } = stats;
-  return (
-    <GlassCard variant="glassLight" style={{ padding: 18 }}>
-      <View
-        accessible
-        accessibilityLabel={
-          percent === null
-            ? "Medications, nothing due yet in the last 30 days"
-            : `Medications, ${percent} percent of doses taken in the last ${WINDOW_DAYS} days, ${taken} of ${scheduled}`
-        }
-        style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 10 }}
+    <View>
+      <SectionLabel
+        leftIcon={<Icon name={icon} size={14} color={color.gray} strokeWidth={1.75} />}
+        style={{ paddingTop: 28 }}
       >
-        <Text style={[styles.hero, tabular]}>{percent === null ? "–" : `${percent}%`}</Text>
-        <Text style={styles.caption}>
-          {percent === null ? "Nothing due yet" : `of doses taken · ${taken} of ${scheduled}`}
-        </Text>
-      </View>
-
-      <View style={styles.tiles}>
-        <StreakTile
-          icon="Flame"
-          label="Current streak"
-          days={currentStreak}
-          a11y={`Current medication streak, ${plural(currentStreak, "day")}`}
-        />
-        <StreakTile
-          icon="Flag"
-          label="Best streak"
-          days={bestStreak}
-          a11y={`Best medication streak, ${plural(bestStreak, "day")}`}
-        />
-      </View>
-
-      <DayStrip days={stats.strip} tone="medication" label={`Medications. ${stripSummary(stats.strip, "medication")}`} />
-    </GlassCard>
-  );
-}
-
-function StreakTile({ icon, label, days, a11y }: { icon: IconName; label: string; days: number; a11y: string }) {
-  return (
-    <View accessible accessibilityLabel={a11y} style={styles.tile}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-        <Icon name={icon} size={14} color={color.teal} strokeWidth={2} />
-        <Text style={styles.tileLabel}>{label}</Text>
-      </View>
-      <Text style={[styles.tileValue, tabular]}>
-        {days}
-        <Text style={styles.tileUnit}> {days === 1 ? "day" : "days"}</Text>
-      </Text>
+        {title}
+      </SectionLabel>
+      {children}
     </View>
   );
 }
@@ -117,42 +64,6 @@ export function SupplementCard({ stats }: { stats: SupplementStats }) {
         <Text style={styles.caption}>{sentence}</Text>
       </View>
       <DayStrip days={stats.strip} tone="supplement" label={`Supplements. ${stripSummary(stats.strip, "supplement")}`} />
-    </View>
-  );
-}
-
-// ── Per item ──
-
-export function ItemBreakdown({ items }: { items: ItemStat[] }) {
-  return (
-    <View style={[styles.card, { paddingHorizontal: 16 }]}>
-      {items.map(({ med, percent, taken, scheduled }, i) => {
-        const tint = KIND_TINT[med.kind];
-        return (
-          <View
-            key={med.id}
-            accessible
-            accessibilityLabel={
-              percent === null
-                ? `${med.name}, ${KIND_LABEL[med.kind].toLowerCase()}, nothing due yet`
-                : `${med.name}, ${KIND_LABEL[med.kind].toLowerCase()}, ${percent} percent of doses taken in the last ${WINDOW_DAYS} days, ${taken} of ${scheduled}`
-            }
-            style={[styles.row, i > 0 && styles.divider]}
-          >
-            <KindDot kind={med.kind} />
-            <View style={{ flex: 1, gap: 6 }}>
-              <View style={styles.rowHead}>
-                <Text style={styles.name}>{med.name}</Text>
-                <Text style={[styles.value, tabular, { color: tint.fg }]}>{percent === null ? "–" : `${percent}%`}</Text>
-              </View>
-              <Bar fraction={percent === null ? 0 : taken / scheduled} fg={tint.fg} bg={tint.bg} />
-              <Text style={[styles.meta, tabular]}>
-                {percent === null ? "Nothing due yet" : `${taken} of ${plural(scheduled, "dose")}`}
-              </Text>
-            </View>
-          </View>
-        );
-      })}
     </View>
   );
 }

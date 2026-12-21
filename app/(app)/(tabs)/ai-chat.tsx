@@ -2,6 +2,7 @@
 import { useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Alert,
   Keyboard,
   KeyboardAvoidingView,
@@ -28,6 +29,7 @@ import Animated, {
   interpolate,
   type SharedValue,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSpring,
@@ -56,8 +58,8 @@ import { ForestBackground } from "../../../src/components/layout/ForestBackgroun
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { usePressScale } from "../../../src/hooks/usePressScale";
-import { pressScale, spring, timing } from "../../../src/theme/motion";
-import { color, font } from "../../../src/theme/tokens";
+import { appleSpringify, pressScale, project, rubberband, spring, timing } from "../../../src/theme/motion";
+import { color, font, track } from "../../../src/theme/tokens";
 import {
   type AiConsent,
   getAiConsent,
@@ -66,6 +68,7 @@ import {
   subscribeAiConsent,
 } from "../../../src/utils/ai-consent";
 import { haptic } from "../../../src/utils/haptics";
+import { Tappable } from "../../../src/components/primitives/Tappable";
 
 // Clearance so the input bar floats above the absolute FloatingTabBar
 // (bottom: 24, height: 74).
@@ -76,17 +79,13 @@ const TAB_BAR_CLEARANCE = 92;
 const KEYBOARD_TIMING = { duration: 250, easing: Easing.bezier(0.17, 0.59, 0.4, 0.77) };
 
 // New bubbles rise a few points and settle; subtle enough for every message.
-const BUBBLE_ENTERING = FadeInDown.springify()
-  .damping(22)
-  .stiffness(240)
-  .mass(0.8)
+const BUBBLE_ENTERING = appleSpringify(FadeInDown.springify())
   .withInitialValues({ transform: [{ translateY: 12 }] });
 
 // Swipe-to-close thresholds for the history drawer.
 const DRAWER_CLOSE_FRACTION = 0.35;
-const DRAWER_FLING_VELOCITY = -800;
 
-// Markdown styling for assistant replies — white text on the glass bubble.
+// Markdown styling for assistant replies: white text on the glass bubble.
 const MD_STYLES = {
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: "#fff" },
   paragraph: { marginTop: 0, marginBottom: 8, color: "#fff" },
@@ -107,7 +106,7 @@ const MD_STYLES = {
     paddingHorizontal: 4,
     fontSize: 14,
   },
-  // The library defaults give these a light background — unreadable under our
+  // The library defaults give these a light background, unreadable under our
   // white text on the dark glass bubble, so restyle them to match.
   blockquote: {
     backgroundColor: "rgba(255,255,255,0.10)",
@@ -217,7 +216,7 @@ function reportResponse(content: string) {
   );
 }
 
-// `animate` is only true for messages appended in this session — restored
+// `animate` is only true for messages appended in this session; restored
 // history and switched-to chats appear in place without replaying entrances.
 function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }) {
   const isUser = message.role === "user";
@@ -228,8 +227,8 @@ function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }
     >
       <View
         style={{
-          paddingHorizontal: 15,
-          paddingVertical: 11,
+          paddingHorizontal: 16,
+          paddingVertical: 12,
           borderRadius: 20,
           borderBottomRightRadius: isUser ? 6 : 20,
           borderBottomLeftRadius: isUser ? 20 : 6,
@@ -251,7 +250,9 @@ function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }
       {!isUser ? (
         <Pressable
           onPress={() => reportResponse(message.content)}
-          hitSlop={8}
+          hitSlop={{ top: 12, bottom: 12, left: 10, right: 16 }}
+          accessibilityRole="button"
+          accessibilityLabel="Report this response"
           style={({ pressed }) => ({
             flexDirection: "row",
             alignItems: "center",
@@ -259,11 +260,11 @@ function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }
             alignSelf: "flex-start",
             marginTop: 4,
             marginLeft: 6,
-            opacity: pressed ? 0.9 : 0.55,
+            opacity: pressed ? 0.5 : 0.75,
           })}
         >
-          <Icon name="Flag" size={11} color="#fff" strokeWidth={2} />
-          <Text style={{ fontFamily: font.regular, fontSize: 11, color: "#fff" }}>Report</Text>
+          <Icon name="Flag" size={12} color="#fff" strokeWidth={2} />
+          <Text style={{ fontFamily: font.regular, fontSize: 12, color: "#fff" }}>Report</Text>
         </Pressable>
       ) : null}
     </Animated.View>
@@ -285,19 +286,30 @@ function TypingDot({ phase, progress }: { phase: number; progress: SharedValue<n
 
 function TypingDots() {
   const progress = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
   // Linear 0→1 loop the dots read with phase offsets. Started once on mount
-  // (not in render) so re-renders don't restart it.
+  // (not in render) so re-renders don't restart it. With Reduce Motion the
+  // dots hold still at a mid opacity instead of looping.
   useEffect(() => {
+    if (reduceMotion) {
+      progress.value = 0.5;
+      return;
+    }
     progress.value = withRepeat(withTiming(1, { duration: 1100, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(progress);
-  }, [progress]);
+  }, [progress, reduceMotion]);
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility("Assistant is replying");
+  }, []);
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
+      accessible
+      accessibilityLabel="Assistant is replying"
       style={{
         alignSelf: "flex-start",
         flexDirection: "row",
-        gap: 5,
+        gap: 4,
         paddingHorizontal: 16,
         paddingVertical: 14,
         borderRadius: 20,
@@ -313,8 +325,58 @@ function TypingDots() {
   );
 }
 
+// A reply that didn't arrive: says why and offers to ask again. Kept out of
+// the message list so it's never saved or sent back to the model.
+function ReplyFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+  return (
+    <Animated.View
+      entering={FadeIn.duration(180)}
+      accessibilityLiveRegion="polite"
+      style={{
+        alignSelf: "flex-start",
+        maxWidth: "88%",
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 20,
+        borderBottomLeftRadius: 6,
+        borderWidth: 1,
+        borderColor: "rgba(255,193,181,0.4)",
+        marginBottom: 10,
+      }}
+    >
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+        <Icon name="CircleAlert" size={16} color="#FFC1B5" strokeWidth={2} />
+        <Text style={{ fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: "#FFFFFF", flexShrink: 1 }}>
+          {message}
+        </Text>
+      </View>
+      <Pressable
+        onPress={onRetry}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+        accessibilityRole="button"
+        accessibilityLabel="Try again"
+        style={({ pressed }) => ({
+          alignSelf: "flex-start",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          opacity: pressed ? 0.5 : 1,
+          paddingVertical: 4,
+        })}
+      >
+        <Icon name="RotateCcw" size={14} color={color.sage} strokeWidth={2} />
+        <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.sage }}>Try again</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 // Left drawer for previous chats. Springs in from off-screen, follows the
-// finger on a leftward swipe, and plays its exit before the Modal unmounts —
+// finger on a leftward swipe, and plays its exit before the Modal unmounts.
 // `open` is the caller's intent, `mounted` keeps the Modal up until the slide
 // out finishes.
 function HistoryDrawer({
@@ -341,7 +403,7 @@ function HistoryDrawer({
   const swipeClosed = useRef(false);
 
   const finishClose = useCallback(() => {
-    // A reopen may have raced the exit animation — only unmount if still closed.
+    // A reopen may have raced the exit animation, so only unmount if still closed.
     if (!openRef.current) setMounted(false);
   }, []);
 
@@ -360,8 +422,10 @@ function HistoryDrawer({
     } else if (swipeClosed.current) {
       swipeClosed.current = false;
     } else {
+      // Exits along the same path it entered, as a clamped spring so a grab
+      // mid-exit picks it up from where it is.
       tx.set(
-        withTiming(-drawerWidth, timing.exit, (finished) => {
+        withSpring(-drawerWidth, spring.dismiss, (finished) => {
           if (finished) scheduleOnRN(finishClose);
         })
       );
@@ -380,25 +444,27 @@ function HistoryDrawer({
     },
     onUpdate: (e) => {
       "worklet";
-      tx.set(Math.max(-drawerWidth, Math.min(0, dragStart.get() + e.translationX)));
+      const x = dragStart.get() + e.translationX;
+      // Pulling it further open stretches against resistance, not a wall.
+      tx.set(x > 0 ? rubberband(x, drawerWidth) : Math.max(-drawerWidth, x));
     },
     onDeactivate: (e) => {
       "worklet";
-      const shouldClose =
-        tx.get() < -drawerWidth * DRAWER_CLOSE_FRACTION || e.velocityX < DRAWER_FLING_VELOCITY;
+      // Decide from where the flick would land, not where the finger let go.
+      const shouldClose = tx.get() + project(e.velocityX) < -drawerWidth * DRAWER_CLOSE_FRACTION;
       if (shouldClose) {
         scheduleOnRN(closeFromSwipe);
         tx.set(
           withSpring(
             -drawerWidth,
-            { ...spring.sheet, velocity: e.velocityX, overshootClamping: true },
+            { ...spring.dismiss, velocity: e.velocityX },
             (finished) => {
               if (finished) scheduleOnRN(finishClose);
             }
           )
         );
       } else {
-        tx.set(withSpring(0, { ...spring.sheet, velocity: e.velocityX }));
+        tx.set(withSpring(0, { ...spring.fling, velocity: e.velocityX }));
       }
     },
   });
@@ -410,7 +476,7 @@ function HistoryDrawer({
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
-      {/* A Modal is its own native window — it needs its own gesture root. */}
+      {/* A Modal is its own native window, so it needs its own gesture root. */}
       <GestureHandlerRootView style={{ flex: 1 }}>
         <GestureDetector gesture={pan}>
           <View style={{ flex: 1 }}>
@@ -446,6 +512,8 @@ export default function AIChatScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  // Why the last question got no reply (shown with a retry), or null.
+  const [failure, setFailure] = useState<string | null>(null);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -525,6 +593,7 @@ export default function AIChatScreen() {
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   const startNewChat = () => {
+    setFailure(null);
     setMessages([]);
     setEnterFrom(0);
     setActiveId(null);
@@ -533,6 +602,7 @@ export default function AIChatScreen() {
   };
 
   const openSession = (s: ChatSession) => {
+    setFailure(null);
     setActiveId(s.id);
     setEnterFrom(s.messages.length);
     setMessages(s.messages.map(({ role, content }) => ({ role, content })));
@@ -585,28 +655,31 @@ export default function AIChatScreen() {
     pendingRef.current = null;
   }, []);
 
-  const deliver = async (content: string) => {
-    if (sending) return;
-    haptic.light();
-    const next: ChatMessage[] = [...messages, { role: "user", content }];
-    setMessages(next);
-    setInput("");
+  // Asks for a reply to `history` (which ends with the user's message). A
+  // failure is shown as its own row with a retry, never as an assistant
+  // message: it isn't saved to history or sent back to the model.
+  const requestReply = async (history: ChatMessage[]) => {
+    setFailure(null);
     setSending(true);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
-    const result = await sendChat(next, meds);
-    if ("error" in result && result.error === "unverified") {
-      // Server says the email isn't verified (e.g. verified state changed
-      // server-side) — refresh so the verify gate below takes over.
-      refreshUser().catch(() => {});
+    const result = await sendChat(history, meds);
+    if ("error" in result) {
+      if (result.error === "unverified") {
+        // Server says the email isn't verified (e.g. verified state changed
+        // server-side); refresh so the verify gate below takes over.
+        refreshUser().catch(() => {});
+      }
+      setSending(false);
+      setFailure(
+        result.error === "failed"
+          ? "Couldn't get a reply. Check your connection and try again."
+          : cloudErrorMessage(result.error, "the assistant")
+      );
+      haptic.error();
+      return;
     }
-    const final: ChatMessage[] = [
-      ...next,
-      {
-        role: "assistant",
-        content: "reply" in result ? result.reply : cloudErrorMessage(result.error, "the assistant"),
-      },
-    ];
+    const final: ChatMessage[] = [...history, { role: "assistant", content: result.reply }];
     setMessages(final);
     setSending(false);
     // Persist the exchange (device-local, per account) so it's here next time.
@@ -620,6 +693,23 @@ export default function AIChatScreen() {
       }
     }
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  };
+
+  const deliver = async (content: string) => {
+    if (sending) return;
+    haptic.light();
+    // A new question replaces one that never got an answer.
+    const base = failure && messages.at(-1)?.role === "user" ? messages.slice(0, -1) : messages;
+    const next: ChatMessage[] = [...base, { role: "user", content }];
+    setMessages(next);
+    setInput("");
+    await requestReply(next);
+  };
+
+  const retry = () => {
+    if (sending || messages.at(-1)?.role !== "user") return;
+    haptic.light();
+    void requestReply(messages);
   };
 
   const empty = messages.length === 0;
@@ -643,26 +733,27 @@ export default function AIChatScreen() {
       <ForestBackground>
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
           <View style={{ paddingHorizontal: 24, paddingTop: 6, alignItems: "center" }}>
-            <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+            <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Assistant</Text>
           </View>
           <CloudGate
             tone="dark"
             feature="the assistant"
-            description="The AI assistant is a cloud feature. Create a free account to ask about your medications and get answers."
+            icon="MessageSquare"
+            description="Answers come from our server, so your question and medication list leave this phone. That needs an account, which is free."
           />
         </SafeAreaView>
       </ForestBackground>
     );
   }
 
-  // Signed in but unverified — the server won't answer until the email is
+  // Signed in but unverified: the server won't answer until the email is
   // confirmed, so explain that up front instead of failing per message.
   if (user?.kind === "cloud" && !user.emailVerified) {
     return (
       <ForestBackground>
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
           <View style={{ paddingHorizontal: 24, paddingTop: 6, alignItems: "center" }}>
-            <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+            <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Assistant</Text>
           </View>
           <VerifyEmailGate tone="dark" feature="the assistant" />
         </SafeAreaView>
@@ -678,7 +769,7 @@ export default function AIChatScreen() {
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
         >
-          {/* Header — hamburger opens previous chats */}
+          {/* Header: hamburger opens previous chats */}
           <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
               <Animated.View style={[{ position: "absolute", left: 0 }, historyPress.style]}>
@@ -701,11 +792,11 @@ export default function AIChatScreen() {
                   <Icon name="History" size={19} color="#fff" strokeWidth={2} />
                 </Pressable>
               </Animated.View>
-              <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+              <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Assistant</Text>
             </View>
             <View style={{ alignItems: "center", marginTop: 8, gap: 6 }}>
               <Pill tone="glass" leftIcon={<Icon name="Info" size={12} color="#fff" />}>
-                Informational only — not medical advice
+                Informational only, not medical advice
               </Pill>
               {messages.length > 0 ? (
                 <Text style={{ fontFamily: font.regular, fontSize: 11, color: "rgba(255,255,255,0.55)" }}>
@@ -728,13 +819,13 @@ export default function AIChatScreen() {
                 exiting={FadeOut.duration(140)}
                 style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 30 }}
               >
-                <Icon name="Sparkles" size={34} color={color.sage} />
-                <Text style={{ fontFamily: font.serif, fontSize: 30, color: "#fff", textAlign: "center" }}>
+                <Icon name="MessageSquare" size={32} color={color.sage} strokeWidth={1.75} />
+                <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: "#fff", textAlign: "center" }}>
                   How can I help?
                 </Text>
                 <Text
                   style={{
-                    fontFamily: font.light,
+                    fontFamily: font.regular,
                     fontSize: 14,
                     color: "rgba(255,255,255,0.72)",
                     textAlign: "center",
@@ -742,13 +833,26 @@ export default function AIChatScreen() {
                     lineHeight: 20,
                   }}
                 >
-                  Ask about your medications and schedule, or simple everyday questions.
+                  Ask about your medications, your schedule, or how SimpliCare works.
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: font.regular,
+                    fontSize: 13,
+                    color: "rgba(255,255,255,0.72)",
+                    textAlign: "center",
+                    maxWidth: 280,
+                    lineHeight: 18,
+                  }}
+                >
+                  Not for emergencies. If you think you’re having one, call your local emergency number.
                 </Text>
               </Animated.View>
             ) : (
               messages.map((m, i) => <Bubble key={i} message={m} animate={i >= enterFrom} />)
             )}
             {sending ? <TypingDots /> : null}
+            {failure && !sending ? <ReplyFailed message={failure} onRetry={retry} /> : null}
           </ScrollView>
 
           {/* Suggestions (only before the first message) */}
@@ -769,6 +873,8 @@ export default function AIChatScreen() {
                 >
                   <Pressable
                     onPress={() => send(s)}
+                    accessibilityRole="button"
+                    accessibilityLabel={s}
                     style={({ pressed }) => ({
                       flexDirection: "row",
                       alignItems: "center",
@@ -781,7 +887,6 @@ export default function AIChatScreen() {
                       borderColor: "rgba(255,255,255,0.16)",
                     })}
                   >
-                    <Icon name="Sparkles" size={14} color={color.sage} />
                     <Text style={{ fontFamily: font.regular, fontSize: 14, color: "#fff", flex: 1 }}>{s}</Text>
                     <Icon name="ChevronRight" size={16} color="rgba(255,255,255,0.5)" />
                   </Pressable>
@@ -828,7 +933,7 @@ export default function AIChatScreen() {
             </Animated.View>
           ) : null}
 
-          {/* Input bar — floats above the tab bar; hugs the keyboard when open */}
+          {/* Input bar: floats above the tab bar; hugs the keyboard when open */}
           <Animated.View
             style={[
               {
@@ -859,6 +964,7 @@ export default function AIChatScreen() {
                 value={input}
                 onChangeText={setInput}
                 placeholder="Ask about your meds…"
+                accessibilityLabel="Message the assistant"
                 placeholderTextColor="rgba(255,255,255,0.5)"
                 multiline
                 style={{ fontFamily: font.regular, fontSize: 15, color: "#fff", maxHeight: 90, paddingTop: 0, paddingBottom: 0 }}
@@ -896,7 +1002,7 @@ export default function AIChatScreen() {
           </Animated.View>
         </KeyboardAvoidingView>
 
-        {/* Previous chats — slide-over panel */}
+        {/* Previous chats: slide-over panel */}
         <HistoryDrawer open={historyOpen} onClose={closeHistory}>
           <View
             style={{
@@ -908,15 +1014,16 @@ export default function AIChatScreen() {
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Text style={{ fontFamily: font.serif, fontSize: 24, color: "#fff" }}>Your chats</Text>
-              <Pressable
+              <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Your chats</Text>
+              <Tappable
+                scaleTo={pressScale.icon}
                 onPress={closeHistory}
                 hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Close chat history"
               >
                 <Icon name="X" size={20} color="rgba(255,255,255,0.7)" />
-              </Pressable>
+              </Tappable>
             </View>
             <Text
               style={{
@@ -959,7 +1066,7 @@ export default function AIChatScreen() {
                     marginTop: 30,
                   }}
                 >
-                  No previous chats yet.
+                  No previous chats yet
                 </Text>
               ) : (
                 sessions.map((s) => {
@@ -968,11 +1075,14 @@ export default function AIChatScreen() {
                     <Pressable
                       key={s.id}
                       onPress={() => openSession(s)}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${s.title}, ${relTime(s.updatedAt)}`}
+                      accessibilityState={{ selected: isActive }}
                       style={({ pressed }) => ({
                         flexDirection: "row",
                         alignItems: "center",
                         gap: 10,
-                        paddingVertical: 11,
+                        paddingVertical: 12,
                         paddingHorizontal: 12,
                         borderRadius: 14,
                         marginBottom: 6,
@@ -1006,14 +1116,16 @@ export default function AIChatScreen() {
                           {relTime(s.updatedAt)} · deletes in {daysUntilExpiry(s)}d
                         </Text>
                       </View>
-                      <Pressable
+                      <Tappable
+                        scaleTo={pressScale.icon}
                         onPress={() => removeSession(s.id)}
                         hitSlop={8}
+                        style={{ width: 44, height: 44, alignItems: "center", justifyContent: "center", marginRight: -10 }}
                         accessibilityRole="button"
-                        accessibilityLabel="Delete chat"
+                        accessibilityLabel={`Delete chat: ${s.title}`}
                       >
                         <Icon name="Trash2" size={15} color="rgba(255,255,255,0.45)" />
-                      </Pressable>
+                      </Tappable>
                     </Pressable>
                   );
                 })

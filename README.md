@@ -1,3 +1,5 @@
+![Simplicare: point the camera at a prescription label and the app fills in the medication name, dose, frequency and time](assets/readme-banner.png)
+
 # SimpliCare
 
 **Your health, simplified.** — a calm, private medication reminder & tracking
@@ -49,10 +51,9 @@ app/
   delete-medication.tsx    Delete-confirmation modal
 
   (auth)/                  — signed-out / onboarding —
-    splash.tsx             Landing screen (Get started / sign in / use without account)
-    onboarding/[step].tsx  3-slide intro; last slide requests notification permission
+    splash.tsx             Welcome: live Home preview + one "Get started"
+    onboarding/[step].tsx  Goal (one tap) → reminders permission → start on device / sign up / sign in
     onboarding-complete.tsx Post-signup "you're all set" → home
-    local-setup.tsx        Guest name entry → creates a local profile → home
     sign-up.tsx            Create account (email + strong password + confirm; sends verification)
     sign-in.tsx            Email/password sign-in
     forgot-password.tsx    Request a password-reset email

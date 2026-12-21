@@ -1,7 +1,7 @@
 // Compact frosted pill for the dark (forest) screens. `light` is the bright
 // primary, `glass` the translucent secondary. Both carry a top specular
 // highlight, spring down while held (with a brightening sheen), and `shimmer`
-// sweeps a soft band of light across the pill every few seconds to draw the eye.
+// sweeps a soft band of light across the pill twice, to draw the eye, then rests.
 // Used for every action on the signed-out screens (splash, sign-in, sign-up).
 import { BlurView } from "expo-blur";
 import { LinearGradient } from "expo-linear-gradient";
@@ -18,7 +18,8 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { usePressScale } from "../../hooks/usePressScale";
-import { timing } from "../../theme/motion";
+import { useReduceTransparency } from "../../hooks/useReduceTransparency";
+import { pressScale, timing } from "../../theme/motion";
 import { color, font, radius } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 
@@ -52,7 +53,8 @@ export function GlassPill({
   const isDisabled = disabled || loading;
   const labelColor = light ? color.forest : "#FFFFFF";
   const reduceMotion = useReducedMotion();
-  const press = usePressScale(0.96);
+  const reduceTransparency = useReduceTransparency();
+  const press = usePressScale(pressScale.button);
   const pressed = useSharedValue(0);
   const sweep = useSharedValue(0);
   const [width, setWidth] = useState(0);
@@ -65,7 +67,9 @@ export function GlassPill({
           withDelay(2800, withTiming(1, { duration: 1100, easing: Easing.inOut(Easing.cubic) })),
           withTiming(0, { duration: 0 })
         ),
-        -1
+        // A couple of passes to draw the eye, then stillness: an endless slow
+        // loop becomes noise (and a ~0.25 Hz cycle is a vestibular trigger).
+        2
       )
     );
   }, [shimmer, reduceMotion, width, sweep]);
@@ -92,6 +96,7 @@ export function GlassPill({
       onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
       disabled={isDisabled}
       accessibilityRole="button"
+      accessibilityLabel={typeof children === "string" ? children : undefined}
       accessibilityState={{ disabled: isDisabled, busy: loading }}
       style={[
         styles.shell,
@@ -104,7 +109,7 @@ export function GlassPill({
       <View style={[StyleSheet.absoluteFill, styles.clip]}>
         {/* Real blur on iOS; Android's BlurView ignores rounded clipping, so it
             gets a slightly denser translucent fill instead. */}
-        {!light && Platform.OS === "ios" ? (
+        {!light && Platform.OS === "ios" && !reduceTransparency ? (
           <BlurView intensity={36} tint="dark" style={StyleSheet.absoluteFill} />
         ) : null}
         <View
@@ -113,9 +118,11 @@ export function GlassPill({
             {
               backgroundColor: light
                 ? "rgba(255,255,255,0.94)"
-                : Platform.OS === "ios"
-                  ? "rgba(255,255,255,0.10)"
-                  : "rgba(255,255,255,0.14)",
+                : reduceTransparency
+                  ? "rgba(10,74,62,0.96)"
+                  : Platform.OS === "ios"
+                    ? "rgba(255,255,255,0.10)"
+                    : "rgba(255,255,255,0.14)",
             },
           ]}
         />
@@ -157,21 +164,26 @@ export function GlassPill({
           { borderWidth: StyleSheet.hairlineWidth * 2, borderColor: light ? "rgba(255,255,255,0.7)" : "rgba(255,255,255,0.28)" },
         ]}
       />
+      {/* Label stays mounted under the spinner: same width, same name. */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 1, opacity: loading ? 0 : 1 }}>
+        {leftIcon ? <View>{leftIcon}</View> : null}
+        <Text style={{ fontFamily: font.medium, fontSize: 15, color: labelColor, textAlign: "center", flexShrink: 1 }}>
+          {children}
+        </Text>
+      </View>
       {loading ? (
-        <ActivityIndicator color={labelColor} />
-      ) : (
-        <>
-          {leftIcon ? <View>{leftIcon}</View> : null}
-          <Text style={{ fontFamily: font.medium, fontSize: 15, color: labelColor }}>{children}</Text>
-        </>
-      )}
+        <View style={[StyleSheet.absoluteFill, { alignItems: "center", justifyContent: "center" }]}>
+          <ActivityIndicator color={labelColor} />
+        </View>
+      ) : null}
     </AnimatedPressable>
   );
 }
 
 const styles = StyleSheet.create({
   shell: {
-    height: HEIGHT,
+    minHeight: HEIGHT,
+    paddingVertical: 10,
     borderRadius: radius.pill,
     flexDirection: "row",
     alignItems: "center",

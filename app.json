@@ -5,11 +5,8 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": [
-      "simplicaremobile",
-      "appwrite-callback-68913c5a0028dc9c044e"
-    ],
-    "userInterfaceStyle": "automatic",
+    "scheme": ["simplicaremobile", "appwrite-callback-68913c5a0028dc9c044e"],
+    "userInterfaceStyle": "light",
     "newArchEnabled": true,
     "ios": {
       "supportsTablet": true,

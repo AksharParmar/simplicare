@@ -1,11 +1,13 @@
 import DateTimePicker from "@react-native-community/datetimepicker";
 import { useState } from "react";
-import { Platform, Pressable, Text, View } from "react-native";
+import { Platform, Text, View } from "react-native";
 import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { color, font, radius } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Icon } from "../primitives/Icon";
 import { formatHHmmTo12h } from "../../utils/time";
+import { Tappable } from "../primitives/Tappable";
+import { pressScale } from "../../theme/motion";
 
 type Props = {
   value: string;
@@ -53,7 +55,8 @@ export function TimePicker({ value, onChange, open: openProp, onOpenChange, labe
 
   return (
     <View>
-      <Pressable
+      <Tappable
+        scaleTo={pressScale.card}
         onPress={toggle}
         accessibilityRole="button"
         accessibilityLabel={`${label}, ${formatHHmmTo12h(value)}`}
@@ -65,7 +68,7 @@ export function TimePicker({ value, onChange, open: openProp, onOpenChange, labe
           borderWidth: 1,
           borderColor: expanded ? color.teal : color.inputBorder,
           backgroundColor: color.surface,
-          paddingHorizontal: 15,
+          paddingHorizontal: 16,
           flexDirection: "row",
           alignItems: "center",
           justifyContent: "space-between",
@@ -75,11 +78,11 @@ export function TimePicker({ value, onChange, open: openProp, onOpenChange, labe
           {formatHHmmTo12h(value)}
         </Text>
         {expanded ? (
-          <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.teal }}>Done</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.accent }}>Done</Text>
         ) : (
           <Icon name="Clock" size={18} color={color.gray} />
         )}
-      </Pressable>
+      </Tappable>
 
       {expanded ? (
         <Animated.View

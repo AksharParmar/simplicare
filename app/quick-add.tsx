@@ -1,11 +1,10 @@
-// Transparent '+' modal — manual add, as a floating bottom sheet.
+// Transparent '+' modal: manual add, as a floating bottom sheet.
 import { BlurView } from "expo-blur";
 import { useEffect, useRef, useState } from "react";
 import {
   AccessibilityInfo,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -15,7 +14,7 @@ import {
   View,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth-context";
 import { rescheduleAllReminders } from "../lib/notifications";
@@ -37,20 +36,24 @@ import { Button } from "../src/components/primitives/Button";
 import { Field } from "../src/components/primitives/Field";
 import { Icon } from "../src/components/primitives/Icon";
 import { useFocusPref } from "../src/hooks/useFocusPref";
-import { color, font, shadow } from "../src/theme/tokens";
+import { color, font, shadow, track } from "../src/theme/tokens";
 import { defaultKindFor, type ItemKind } from "../src/utils/item-kind";
 import { getFollowUpDefault, setFocus } from "../src/utils/profile-prefs";
 import { haptic } from "../src/utils/haptics";
 import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../src/utils/time";
+import { Tappable } from "../src/components/primitives/Tappable";
+import { useReduceTransparency } from "../src/hooks/useReduceTransparency";
+import { pressScale, layoutSpring } from "../src/theme/motion";
 
 // Conditional fields fade in/out while the fields below glide to make room.
-const layout = LinearTransition.springify().damping(24).stiffness(260);
+const layout = layoutSpring();
 const fieldIn = FadeIn.duration(200);
 const fieldOut = FadeOut.duration(120);
 
 export default function QuickAdd() {
   const insets = useSafeAreaInsets();
   const { height: windowH } = useWindowDimensions();
+  const reduceTransparency = useReduceTransparency();
   const bottomGap = Math.max(insets.bottom, 12);
   // Keep the sheet clear of the status bar / Dynamic Island.
   const maxSheetH = windowH - insets.top - 12 - bottomGap;
@@ -106,6 +109,19 @@ export default function QuickAdd() {
     AccessibilityInfo.announceForAccessibility(msg);
   };
 
+  // Anything typed or changed from the defaults counts as unsaved work.
+  const dirty =
+    !!name.trim() ||
+    !!dose.trim() ||
+    !!note.trim() ||
+    !!customFreq.trim() ||
+    freq !== "once" ||
+    times.length !== 1 ||
+    times[0] !== "08:00" ||
+    asNeeded ||
+    !!endDate ||
+    weekdays.length > 0;
+
   const onSave = async (close: CloseModal) => {
     setError(null);
     if (!user) return fail("You must be signed in.");
@@ -126,7 +142,7 @@ export default function QuickAdd() {
 
     setSaving(true);
     try {
-      const created = await store.meds.create({
+      await store.meds.create({
         name: name.trim(),
         dosage: dose.trim(),
         frequency: asNeeded
@@ -151,18 +167,15 @@ export default function QuickAdd() {
       setSaving(false);
       close();
     } catch (e) {
-      const msg =
-        e && typeof e === "object" && "message" in e
-          ? String((e as { message: unknown }).message)
-          : "Failed to save.";
-      fail(msg);
+      if (__DEV__) console.warn("[quick-add] save failed", e);
+      fail(`Couldn't save the ${supplement ? "supplement" : "medication"}. Check your connection and try again.`);
       setSaving(false);
     }
   };
 
   return (
-    <AnimatedModal variant="sheet" locked={saving}>
-      {({ close, dragGesture }) => (
+    <AnimatedModal variant="sheet" locked={saving} dirty={dirty} discardTitle={supplement ? "Discard this supplement?" : "Discard this medication?"}>
+      {({ close, requestClose, dragGesture }) => (
         // KAV lifts the sheet above the keyboard (both platforms draw
         // edge-to-edge, so the keyboard overlaps rather than resizing).
         <KeyboardAvoidingView
@@ -177,8 +190,16 @@ export default function QuickAdd() {
               { marginBottom: bottomGap, maxHeight: maxSheetH },
             ]}
           >
-            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
-            <View style={[StyleSheet.absoluteFill, styles.cardFill]} />
+            {reduceTransparency ? null : (
+              <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
+            )}
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.cardFill,
+                reduceTransparency && { backgroundColor: color.surface },
+              ]}
+            />
 
             <GestureDetector gesture={dragGesture}>
               <View>
@@ -187,14 +208,15 @@ export default function QuickAdd() {
                   <Text accessibilityRole="header" style={styles.title}>
                     {supplement ? "Add a supplement" : "Add a medication"}
                   </Text>
-                  <Pressable
-                    onPress={() => close()}
+                  <Tappable
+                    scaleTo={pressScale.icon}
+                    onPress={requestClose}
                     hitSlop={12}
                     accessibilityRole="button"
                     accessibilityLabel="Close"
                   >
                     <Icon name="X" size={22} color={color.gray} />
-                  </Pressable>
+                  </Tappable>
                 </View>
               </View>
             </GestureDetector>
@@ -386,13 +408,14 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: font.serif,
     fontSize: 26,
+    letterSpacing: track(26),
     color: color.ink,
   },
   label: {
     fontFamily: font.regular,
     fontSize: 13,
     color: color.gray,
-    marginBottom: 7,
+    marginBottom: 8,
   },
   // Takes only the height its fields need, shrinking (and scrolling) when
   // the sheet would otherwise outgrow the screen.

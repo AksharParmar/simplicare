@@ -1,6 +1,8 @@
-import { Pressable, Text, View } from "react-native";
-import { color, font, radius } from "../../theme/tokens";
+import { Text, View } from "react-native";
+import { color, font, radius, track } from "../../theme/tokens";
 import { Icon } from "../primitives/Icon";
+import { Tappable } from "../primitives/Tappable";
+import { pressScale } from "../../theme/motion";
 
 type Props = {
   value: number;
@@ -15,7 +17,7 @@ export function IntervalDaysField({ value, onChange, min = 2, max = 90 }: Props)
   const inc = () => onChange(clamp(value + 1));
 
   return (
-    <View style={{ gap: 7 }}>
+    <View style={{ gap: 8 }}>
       <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>Repeat interval</Text>
       <View
         style={{
@@ -34,7 +36,7 @@ export function IntervalDaysField({ value, onChange, min = 2, max = 90 }: Props)
           style={{ flex: 1, alignItems: "center" }}
           accessibilityLiveRegion="polite"
         >
-          <Text style={{ fontFamily: font.serif, fontSize: 20, color: color.ink }}>
+          <Text style={{ fontFamily: font.serif, fontSize: 20, letterSpacing: track(20), color: color.ink }}>
             Every {value} {value === 1 ? "day" : "days"}
           </Text>
         </View>
@@ -56,7 +58,8 @@ function Stepper({
   disabled: boolean;
 }) {
   return (
-    <Pressable
+    <Tappable
+      scaleTo={pressScale.icon}
       onPress={onPress}
       disabled={disabled}
       accessibilityRole="button"
@@ -74,6 +77,6 @@ function Stepper({
       }}
     >
       <Icon name={icon} size={20} color={disabled ? color.gray : "#fff"} strokeWidth={2.4} />
-    </Pressable>
+    </Tappable>
   );
 }

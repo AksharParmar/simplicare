@@ -14,7 +14,7 @@ import {
 } from "react-native-appwrite";
 
 // IMPORTANT: each env var must be read as a static `process.env.X` literal.
-// Production bundling inlines only static accesses — a dynamic lookup like
+// Production bundling inlines only static accesses: a dynamic lookup like
 // `process.env[name]` returns undefined in release builds (this shipped a
 // build with empty Appwrite config once; don't reintroduce it).
 const ENV = {
@@ -160,7 +160,7 @@ export const medsApi = {
   }): Promise<MedicationDoc> {
     assertAppwriteReady();
     if (!config.db || !config.col.meds) {
-      throw new Error("Missing meds collection — set EXPO_PUBLIC_APPWRITE_DB_ID and EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID.");
+      throw new Error("Missing meds collection. Set EXPO_PUBLIC_APPWRITE_DB_ID and EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID.");
     }
     const payload: Omit<MedicationDoc, keyof Models.Document> = {
       userId: input.userId,
@@ -214,11 +214,11 @@ export const medsApi = {
   },
 };
 
-// SETUP NOTE — create an `adherence` collection in Appwrite with:
+// SETUP NOTE: create an `adherence` collection in Appwrite with:
 //   userId    string  required
 //   medId     string  required
 //   date      string  required  (YYYY-MM-DD)
-//   time      string  optional  (HH:mm — which dose, for per-dose tracking)
+//   time      string  optional  (HH:mm, which dose, for per-dose tracking)
 //   taken     boolean required
 //   takenAtISO string optional
 // Permissions: document-level, user-scoped (created by `userPerms` above).

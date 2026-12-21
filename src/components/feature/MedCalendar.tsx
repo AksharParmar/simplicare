@@ -1,17 +1,20 @@
 import dayjs, { type Dayjs } from "dayjs";
 import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimated";
+import type { PanGestureConfig } from "react-native-gesture-handler";
+import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeInUp } from "react-native-reanimated";
 import { type Dose, type Medication, expandDosesForDate } from "../../../lib/api/medications";
 import type { CalendarRange, CalendarStyle } from "../../utils/profile-prefs";
 import { usePressScale } from "../../hooks/usePressScale";
 import { pressScale } from "../../theme/motion";
-import { color, font } from "../../theme/tokens";
+import { color, font, track } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
 import { Segmented } from "../primitives/Segmented";
 import { SectionLabel } from "../primitives/SectionLabel";
+import { SwipePager } from "./SwipePager";
+import { Tappable } from "../primitives/Tappable";
 
 // Each med carries one or more dose times for the day plus, optionally, an
 // "every N days" interval. Doses are resolved per-date so interval meds only
@@ -26,6 +29,9 @@ type Props = {
   onChangeAnchor: (next: Dayjs) => void;
   onChangeRange: (next: CalendarRange) => void;
   onOpenMed: (id: string) => void;
+  // The screen scroll view's gesture. While a finger is on the month grid the
+  // scroll waits, so an up/down swipe there changes the month instead.
+  scrollGesture?: PanGestureConfig["block"];
 };
 
 type DosesForDate = (d: Dayjs) => Dose[];
@@ -47,7 +53,7 @@ function StepButton({ onPress, label, children }: { onPress: () => void; label: 
         }}
         onPressIn={press.onPressIn}
         onPressOut={press.onPressOut}
-        hitSlop={8}
+        hitSlop={12}
         accessibilityRole="button"
         accessibilityLabel={label}
       >
@@ -80,7 +86,7 @@ function EventRow({ dose, onPress }: { dose: Dose; onPress: () => void }) {
     >
       <View style={{ width: 4, height: 34, borderRadius: 2, backgroundColor: color.teal }} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }} numberOfLines={1}>
+        <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }} numberOfLines={2}>
           {dose.med.name}
         </Text>
         <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }} numberOfLines={1}>
@@ -103,7 +109,7 @@ function DayEmpty() {
         textAlign: "center",
       }}
     >
-      Nothing scheduled.
+      Nothing scheduled
     </Text>
   );
 }
@@ -232,10 +238,10 @@ function TimeGridWeek({
           const isToday = d.isSame(today, "day");
           return (
             <View key={i} style={{ flex: 1, alignItems: "center" }}>
-              <Text style={{ fontFamily: font.medium, fontSize: 10, color: isToday ? color.teal : color.gray }}>
+              <Text style={{ fontFamily: font.medium, fontSize: 11, color: isToday ? color.accent : color.gray }}>
                 {WEEKDAY_LABELS[i]}
               </Text>
-              <Text style={{ fontFamily: font.regular, fontSize: 11, color: isToday ? color.teal : color.ink }}>
+              <Text style={{ fontFamily: font.regular, fontSize: 12, color: isToday ? color.accent : color.ink }}>
                 {d.date()}
               </Text>
             </View>
@@ -245,7 +251,7 @@ function TimeGridWeek({
       {hours.map((h) => (
         <View key={h} style={{ flexDirection: "row", minHeight: 40 }}>
           <View style={{ width: 38, paddingTop: 2 }}>
-            <Text style={{ fontFamily: font.regular, fontSize: 9, color: color.gray }}>
+            <Text style={{ fontFamily: font.regular, fontSize: 11, color: color.gray }} maxFontSizeMultiplier={1.2}>
               {hourLabel12(h)}
             </Text>
           </View>
@@ -262,17 +268,22 @@ function TimeGridWeek({
               }}
             >
               {(byHourPerDay[i][h] ?? []).map((d) => (
-                <Pressable
+                <Tappable
                   key={d.key}
                   onPress={() => onOpenMed(d.med.id)}
                   accessibilityRole="button"
                   accessibilityLabel={`${d.med.name}, ${weekStart.add(i, "day").format("dddd")} ${d.timeLabel}`}
-                  style={{ backgroundColor: color.pale, borderRadius: 5, paddingHorizontal: 3, paddingVertical: 2 }}
+                  hitSlop={{ top: 4, bottom: 4 }}
+                  style={{ backgroundColor: color.pale, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 4 }}
                 >
-                  <Text style={{ fontFamily: font.medium, fontSize: 8, color: color.forest }} numberOfLines={1}>
+                  <Text
+                    style={{ fontFamily: font.medium, fontSize: 11, color: color.forest }}
+                    numberOfLines={1}
+                    maxFontSizeMultiplier={1.2}
+                  >
                     {d.med.name}
                   </Text>
-                </Pressable>
+                </Tappable>
               ))}
             </View>
           ))}
@@ -318,13 +329,14 @@ function MonthGrid({
             const isSelected = d.isSame(anchor, "day");
             const hasDoses = inMonth && dosesForDate(d).length > 0;
             return (
-              <Pressable
+              <Tappable
+                scaleTo={pressScale.icon}
                 key={di}
                 onPress={() => onSelectDay(d)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: isSelected }}
                 accessibilityLabel={`${d.format("dddd, MMMM D")}${isToday ? ", today" : ""}${hasDoses ? ", doses scheduled" : ""}`}
-                style={{ flex: 1, alignItems: "center", paddingVertical: 5 }}
+                style={{ flex: 1, alignItems: "center", paddingVertical: 4 }}
               >
                 <View
                   style={{
@@ -333,7 +345,7 @@ function MonthGrid({
                     borderRadius: 16,
                     alignItems: "center",
                     justifyContent: "center",
-                    backgroundColor: isSelected ? color.teal : "transparent",
+                    backgroundColor: isSelected ? color.accent : "transparent",
                     borderWidth: isToday && !isSelected ? 2 : 0,
                     borderColor: color.teal,
                     opacity: inMonth ? 1 : 0.3,
@@ -348,11 +360,11 @@ function MonthGrid({
                     width: 5,
                     height: 5,
                     borderRadius: 3,
-                    marginTop: 3,
+                    marginTop: 4,
                     backgroundColor: hasDoses && !isSelected ? color.teal : "transparent",
                   }}
                 />
-              </Pressable>
+              </Tappable>
             );
           })}
         </View>
@@ -366,7 +378,7 @@ function rangeTitle(range: CalendarRange, anchor: Dayjs): string {
   if (range === "day") return anchor.format("ddd, MMM D");
   if (range === "month") return anchor.format("MMMM YYYY");
   const start = anchor.startOf("week");
-  return `${start.format("MMM D")} – ${start.add(6, "day").format("MMM D")}`;
+  return `${start.format("MMM D")} - ${start.add(6, "day").format("MMM D")}`;
 }
 
 function step(range: CalendarRange, anchor: Dayjs, dir: 1 | -1): Dayjs {
@@ -383,13 +395,15 @@ export function MedCalendar({
   onChangeAnchor,
   onChangeRange,
   onOpenMed,
+  scrollGesture,
 }: Props) {
   const dosesForDate: DosesForDate = (d) => expandDosesForDate(meds, d);
   const weekStart = anchor.startOf("week");
-  // Direction of the last prev/next step, so the new page slides in from
-  // that side. Picking a day inside the month grid keeps the same page key,
-  // so it doesn't slide.
+  // Direction and axis of the last prev/next step, so the new page slides in
+  // from that side. Picking a day inside the month grid keeps the same page
+  // key, so it doesn't slide.
   const [dir, setDir] = useState<1 | -1>(1);
+  const [vertical, setVertical] = useState(false);
   const pageKey = `${range}:${
     range === "month"
       ? anchor.format("YYYY-MM")
@@ -397,16 +411,20 @@ export function MedCalendar({
         ? weekStart.format("YYYY-MM-DD")
         : anchor.format("YYYY-MM-DD")
   }`;
-  const go = (by: 1 | -1) => {
+  const go = (by: 1 | -1, fromVerticalSwipe = false) => {
     setDir(by);
+    setVertical(fromVerticalSwipe);
     onChangeAnchor(step(range, anchor, by));
   };
+  const enter = vertical ? (dir > 0 ? FadeInDown : FadeInUp) : dir > 0 ? FadeInRight : FadeInLeft;
 
   let body: ReactNode;
   if (range === "month") {
     body = (
       <View style={{ gap: 16 }}>
-        <MonthGrid dosesForDate={dosesForDate} anchor={anchor} onSelectDay={onChangeAnchor} />
+        <SwipePager axis="y" block={scrollGesture} onPage={(by) => go(by, true)}>
+          <MonthGrid dosesForDate={dosesForDate} anchor={anchor} onSelectDay={onChangeAnchor} />
+        </SwipePager>
         <View>
           <SectionLabel style={{ paddingTop: 0 }}>{anchor.format("ddd, MMM D")}</SectionLabel>
           {style === "agenda" ? (
@@ -446,7 +464,7 @@ export function MedCalendar({
         <Animated.Text
           key={pageKey}
           entering={FadeIn.duration(200)}
-          style={{ fontFamily: font.serif, fontSize: 19, color: color.ink }}
+          style={{ fontFamily: font.serif, fontSize: 20, letterSpacing: track(20), color: color.ink }}
         >
           {rangeTitle(range, anchor)}
         </Animated.Text>
@@ -456,9 +474,11 @@ export function MedCalendar({
       </View>
 
       <GlassCard variant="glassLight" style={{ padding: 16 }}>
-        <Animated.View key={pageKey} entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}>
-          {body}
-        </Animated.View>
+        <SwipePager onPage={(by) => go(by)}>
+          <Animated.View key={pageKey} entering={enter.duration(240)}>
+            {body}
+          </Animated.View>
+        </SwipePager>
       </GlassCard>
     </View>
   );

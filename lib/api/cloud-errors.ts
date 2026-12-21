@@ -69,9 +69,9 @@ export function authErrorMessage(err: unknown, action: AuthAction): string {
     case "user_blocked":
       return "This account has been disabled. Contact support for help.";
     case "user_not_found":
-      return action === "reset"
-        ? "We couldn't find an account with that email."
-        : AUTH_FALLBACK[action];
+      // Never confirm whether an email has an account (reset treats this as
+      // sent; see requestPasswordReset).
+      return AUTH_FALLBACK[action];
     case "user_password_mismatch":
       return "Passwords don't match.";
     case "password_recently_used":

@@ -1,7 +1,8 @@
-// Post-sign-up confirmation screen -> Home.
+// End of onboarding -> Home. After sign-up, or with ?guest=1 when starting
+// without an account; both tailor the app here.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { ScrollView, Text, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import Animated, {
   FadeInDown,
   useAnimatedStyle,
@@ -19,7 +20,7 @@ import { Button } from "../../src/components/primitives/Button";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Pill } from "../../src/components/primitives/Pill";
 import { spring, timing } from "../../src/theme/motion";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
 
 // The check pops in first; copy and the button follow a beat apart.
@@ -28,10 +29,10 @@ const enter = (i: number) => FadeInDown.duration(520).delay(POP_DELAY + 160 + i 
 
 export default function OnboardingComplete() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ migrated?: string }>();
+  const params = useLocalSearchParams<{ migrated?: string; guest?: string }>();
   const migrated = Number(params.migrated ?? "0");
+  const guest = params.guest === "1";
   const [continuing, setContinuing] = useState(false);
-  // Accounts tailor here (guests do it on the setup screen).
   const [tailor, setTailor] = useState(DEFAULT_TAILOR);
 
   // Celebratory check: springs up from nothing with a small overshoot, with a
@@ -62,7 +63,7 @@ export default function OnboardingComplete() {
       await setFocus(tailor.focus);
       await setShowMedNames(tailor.showNames);
       await setFollowUpDefault(tailor.followUp);
-      // Best moment to ask for notifications — the user just opted into the app.
+      // Best moment to ask for notifications: the user just opted into the app.
       await requestPermissions();
     } finally {
       setContinuing(false);
@@ -114,23 +115,25 @@ export default function OnboardingComplete() {
               style={{
                 fontFamily: font.serif,
                 fontSize: 48,
+                letterSpacing: track(48),
                 color: "#fff",
                 lineHeight: 52,
               }}
             >
-              You&apos;re all{"\n"}
-              <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>set</Text>.
+              {guest ? "You're all\nset" : "Your account\nis ready"}
             </Animated.Text>
             <Animated.Text
               entering={enter(1)}
               style={{
-                fontFamily: font.light,
+                fontFamily: font.regular,
                 fontSize: 17,
                 color: color.whiteAlpha.a72,
                 marginTop: 14,
               }}
             >
-              Tailor it in a few taps. You can change any of this later in You.
+              {migrated > 0
+                ? "Your medications are backed up and sync across your devices."
+                : "Tailor it in a few taps. You can change any of this later in You."}
             </Animated.Text>
 
             {migrated > 0 ? (

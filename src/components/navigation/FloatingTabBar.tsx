@@ -33,7 +33,7 @@ type TabKey = "home" | "medications" | "ai-chat" | "profile";
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "home", label: "Home", icon: "Home" },
   { key: "medications", label: "Meds", icon: "Pill" },
-  { key: "ai-chat", label: "AI", icon: "Sparkles" },
+  { key: "ai-chat", label: "Assistant", icon: "MessageSquare" },
   { key: "profile", label: "You", icon: "User" },
 ];
 
@@ -86,9 +86,9 @@ function TabItem({
   });
   const labelStyle = useAnimatedStyle(() => {
     const near = Math.max(0, 1 - Math.abs(pos.value - slot));
-    return { color: interpolateColor(near, [0, 1], [color.gray, color.teal]) };
+    return { color: interpolateColor(near, [0, 1], [color.gray, color.accent]) };
   });
-  const tint = active ? color.teal : color.gray;
+  const tint = active ? color.accent : color.gray;
 
   return (
     <Animated.View style={[{ flex: 1, alignItems: "center" }, press.style]}>
@@ -103,9 +103,11 @@ function TabItem({
         accessibilityLabel={label}
         style={{ alignItems: "center", justifyContent: "center", height: PILL_H, width: "100%" }}
       >
-        <Animated.View style={[{ alignItems: "center", gap: 3 }, lift]}>
+        <Animated.View style={[{ alignItems: "center", gap: 4 }, lift]}>
           <Icon name={icon} size={22} color={tint} strokeWidth={active ? 2.1 : 1.8} />
-          <Animated.Text style={[{ fontFamily: font.medium, fontSize: 10 }, labelStyle]}>
+          {/* Capped: the bar's height is fixed, and VoiceOver users get the
+              label read out regardless. */}
+          <Animated.Text maxFontSizeMultiplier={1.3} style={[{ fontFamily: font.medium, fontSize: 11 }, labelStyle]}>
             {label}
           </Animated.Text>
         </Animated.View>
@@ -152,7 +154,7 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   });
 
   // Android is edge-to-edge, so a 3-button system nav bar (~48dp, e.g. on
-  // Samsung) overlaps a fixed bottom offset — float above the inset there.
+  // Samsung) overlaps a fixed bottom offset, so float above the inset there.
   // iOS keeps the original fixed offset.
   const bottomOffset = Platform.OS === "android" ? Math.max(24, insets.bottom + 12) : 24;
 
@@ -275,9 +277,9 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
               width: FAB_SIZE,
               height: FAB_SIZE,
               borderRadius: FAB_SIZE / 2,
-              backgroundColor: color.teal,
-              borderWidth: 3,
-              borderColor: color.whiteAlpha.a60,
+              backgroundColor: color.accent,
+              borderWidth: 1,
+              borderColor: color.whiteAlpha.a30,
               alignItems: "center",
               justifyContent: "center",
             },

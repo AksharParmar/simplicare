@@ -221,7 +221,7 @@ export async function cancelAllReminders(): Promise<void> {
   }
   await writeMap({});
   await writeFollowUps({});
-  // The global cancel above also wipes the weekly beta notice — restore it so
+  // The global cancel above also wipes the weekly beta notice. Restore it so
   // it survives medication reschedules and the reminders on/off toggle.
   await scheduleBetaNotice();
 }

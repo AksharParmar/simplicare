@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { useAuth } from "../../../lib/auth-context";
 import { Button } from "../primitives/Button";
 import { Icon } from "../primitives/Icon";
-import { color, font } from "../../theme/tokens";
+import { color, font, track } from "../../theme/tokens";
+import { Tappable } from "../primitives/Tappable";
 
 type Props = {
   // The feature being gated, phrased to follow "Verify your email to use ___."
@@ -53,8 +54,8 @@ export function VerifyEmailGate({ feature, tone = "light" }: Props) {
       >
         <Icon name="Mail" size={34} color={dark ? "#fff" : color.teal} />
       </View>
-      <Text style={{ fontFamily: font.serif, fontSize: 28, color: titleColor, textAlign: "center" }}>
-        Verify your email to use {feature}.
+      <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: titleColor, textAlign: "center" }}>
+        Verify your email to use {feature}
       </Text>
       <Text
         style={{
@@ -72,7 +73,9 @@ export function VerifyEmailGate({ feature, tone = "light" }: Props) {
         <Button onPress={recheck} loading={busy === "check"}>
           I&apos;ve verified
         </Button>
-        <Pressable
+        <Tappable
+          dim
+          scaleTo={1}
           onPress={resend}
           disabled={busy !== null}
           hitSlop={8}
@@ -81,7 +84,7 @@ export function VerifyEmailGate({ feature, tone = "light" }: Props) {
           <Text style={{ fontFamily: font.medium, fontSize: 14, color: dark ? color.sage : color.teal }}>
             {busy === "send" ? "Sending…" : "Resend the email"}
           </Text>
-        </Pressable>
+        </Tappable>
         {note ? (
           <Text style={{ fontFamily: font.regular, fontSize: 13, color: subColor, textAlign: "center" }}>
             {note}

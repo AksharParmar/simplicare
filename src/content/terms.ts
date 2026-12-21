@@ -20,7 +20,7 @@ SimpliCare helps you remember and keep track of medications you have already bee
 - Never start, stop, or change a medication, or change a dose, because of something in SimpliCare. Ask a qualified healthcare professional.
 - **In an emergency, call your local emergency number** (911 in the U.S.). Don't use SimpliCare for urgent medical situations.
 
-## 2. Reminders can fail — don't rely on them alone
+## 2. Reminders can fail, so don't rely on them alone
 
 Reminders are delivered by your device. They can be late or missed if notifications are turned off, your phone is in Do Not Disturb or battery-saver mode, the app is restricted in the background, your clock or time zone changes, or the device is off. You are responsible for taking your medications as directed, and we are not responsible for missed or late reminders. Treat SimpliCare as a helper, not your only safeguard.
 

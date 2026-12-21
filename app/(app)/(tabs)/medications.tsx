@@ -5,12 +5,12 @@ import { useCallback, useRef, useState } from "react";
 import {
   Pressable,
   RefreshControl,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { type PanGestureConfig, ScrollView } from "react-native-gesture-handler";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, {
   Extrapolation,
@@ -26,7 +26,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { courseProgress, type Medication, sortByTime, toMedication } from "../../../lib/api/medications";
 import { useAuth } from "../../../lib/auth-context";
 import { useStore } from "../../../lib/store";
+import { LoadError } from "../../../src/components/feature/LoadError";
 import { MedCalendar } from "../../../src/components/feature/MedCalendar";
+import { useToast } from "../../../src/components/feature/Toast";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
@@ -36,7 +38,7 @@ import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { useFocusPref } from "../../../src/hooks/useFocusPref";
 import { usePressScale } from "../../../src/hooks/usePressScale";
 import { pressScale } from "../../../src/theme/motion";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
 import { focusCopy, KIND_ICON, KIND_TINT } from "../../../src/utils/item-kind";
 import {
@@ -74,7 +76,7 @@ function DeleteAction({ progress, onPress }: { progress: SharedValue<number>; on
       accessibilityRole="button"
       accessibilityLabel="Delete"
     >
-      <Animated.View style={[{ alignItems: "center", gap: 3 }, contentStyle]}>
+      <Animated.View style={[{ alignItems: "center", gap: 4 }, contentStyle]}>
         <Icon name="Trash2" size={20} color="#fff" />
         <Text style={styles.deleteLabel}>Delete</Text>
       </Animated.View>
@@ -179,8 +181,17 @@ export default function MedicationsScreen() {
   // background focus refreshes don't spin the indicator every time.
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // First load failed, so there's nothing to show. A failed refresh keeps
+  // the last good list on screen instead.
+  const [loadError, setLoadError] = useState(false);
+  const hasData = useRef(false);
+  const toast = useToast();
   const [tab, setTab] = useState<"list" | "calendar">("list");
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // The scroll view's native gesture, handed to the calendar so up/down swipes
+  // on the month grid change the month instead of scrolling the page. The
+  // wrapper only reports it when its handler changes.
+  const [scrollGesture, setScrollGesture] = useState<PanGestureConfig["block"]>();
   useScrollToTop(scrollRef);
   const addPress = usePressScale(pressScale.icon);
 
@@ -193,6 +204,13 @@ export default function MedicationsScreen() {
     try {
       const docs = await store.meds.list();
       setMeds(sortByTime(docs.map((d) => toMedication(d, false))));
+      hasData.current = true;
+      setLoadError(false);
+      return true;
+    } catch (e) {
+      if (__DEV__) console.warn("[medications] load failed", e);
+      if (!hasData.current) setLoadError(true);
+      return false;
     } finally {
       setLoaded(true);
     }
@@ -201,11 +219,12 @@ export default function MedicationsScreen() {
   const onPullRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await load();
+      const ok = await load();
+      if (!ok && hasData.current) toast("error", "Couldn't refresh. Showing what was last loaded.");
     } finally {
       setRefreshing(false);
     }
-  }, [load]);
+  }, [load, toast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -236,6 +255,7 @@ export default function MedicationsScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
           ref={scrollRef}
+          onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={setScrollGesture}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 120 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -276,11 +296,13 @@ export default function MedicationsScreen() {
             fontSize={14}
           />
 
-          {!loaded ? null : tab === "list" ? (
+          {!loaded ? null : loadError ? (
+            <LoadError title="Couldn't load your medications" onRetry={onPullRefresh} retrying={refreshing} />
+          ) : tab === "list" ? (
             isEmpty ? (
               <Animated.View key="empty" entering={FadeIn.duration(240)}>
                 <ListEmpty
-                  title={focus === "supplements" ? "No supplements yet." : "No medications yet."}
+                  title={focus === "supplements" ? "No supplements yet" : "No medications yet"}
                   addLabel={copy.addCta}
                   onAdd={() => router.push("/quick-add" as never)}
                 />
@@ -366,7 +388,7 @@ export default function MedicationsScreen() {
                 <Button
                   variant="ghost"
                   onPress={() => router.push("/quick-add" as never)}
-                  leftIcon={<Icon name="Plus" size={18} color={color.teal} />}
+                  leftIcon={<Icon name="Plus" size={18} color={color.accent} />}
                   style={{ marginTop: 16 }}
                 >
                   {copy.addCta}
@@ -383,6 +405,7 @@ export default function MedicationsScreen() {
                 onChangeAnchor={setAnchor}
                 onChangeRange={onChangeRange}
                 onOpenMed={(id) => router.push(`/(app)/medication/${id}` as never)}
+                scrollGesture={scrollGesture}
               />
               <Text style={styles.swipeHint}>
                 Calendar style ({calStyle}) can be changed in You → Calendar view.
@@ -401,7 +424,7 @@ function ListEmpty({ title, addLabel, onAdd }: { title: string; addLabel: string
       <View style={styles.emptyIcon}>
         <Icon name="Pill" size={30} color={color.teal} strokeWidth={1.8} />
       </View>
-      <Text style={{ fontFamily: font.serif, fontSize: 28, color: color.ink, textAlign: "center", marginTop: 14 }}>
+      <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.ink, textAlign: "center", marginTop: 14 }}>
         {title}
       </Text>
       <Text

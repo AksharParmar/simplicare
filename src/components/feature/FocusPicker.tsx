@@ -1,4 +1,4 @@
-// Three cards for "What do you want to track?" — onboarding and Settings.
+// Three cards for "What do you want to track?", used in onboarding and Settings.
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { usePressScale } from "../../hooks/usePressScale";

@@ -3,7 +3,7 @@
 //
 // Values are sealed with XChaCha20-Poly1305 under a random 256-bit key that is
 // generated on first launch and kept in the platform keystore (iOS Keychain /
-// Android Keystore via expo-secure-store) — never next to the data. A copied
+// Android Keystore via expo-secure-store), never next to the data. A copied
 // AsyncStorage database or device backup is unreadable without that key.
 //
 // Web has no keystore: the key sits in localStorage beside the data, so on web
@@ -107,7 +107,7 @@ function getKey(): Promise<Uint8Array> {
       });
       return key;
     })();
-    // Don't cache a failure — try the keystore again next time.
+    // Don't cache a failure; try the keystore again next time.
     ready.catch(() => {
       ready = null;
     });

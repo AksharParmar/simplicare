@@ -1,7 +1,9 @@
 import type { ReactNode } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { color, font } from "../../theme/tokens";
 import { Icon } from "../primitives/Icon";
+import { Tappable } from "../primitives/Tappable";
+import { pressScale } from "../../theme/motion";
 
 type Props = {
   title?: string;
@@ -24,7 +26,8 @@ export function NavHeader({ title, onBack, light = false, right }: Props) {
       }}
     >
       {onBack ? (
-        <Pressable
+        <Tappable
+          scaleTo={pressScale.icon}
           onPress={onBack}
           hitSlop={10}
           style={{ marginLeft: -6 }}
@@ -32,7 +35,7 @@ export function NavHeader({ title, onBack, light = false, right }: Props) {
           accessibilityLabel="Back"
         >
           <Icon name="ChevronLeft" size={26} color={tintColor} />
-        </Pressable>
+        </Tappable>
       ) : null}
       <Text
         accessibilityRole={title ? "header" : undefined}
