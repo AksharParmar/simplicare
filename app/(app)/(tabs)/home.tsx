@@ -139,7 +139,7 @@ export default function HomeScreen() {
     try {
       const docs = await store.meds.list();
       const meds = sortByTime(docs.map((d) => toMedication(d, false)));
-      // One fetch covers today, this week and the streak lookback — but never
+      // One fetch covers today, this week and the streak lookback, but never
       // reaches before the first med existed (those days are neutral anyway).
       const today = dayjs().startOf("day");
       let from = today.subtract(STREAK_LOOKBACK_DAYS, "day");

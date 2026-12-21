@@ -152,7 +152,7 @@ export function FloatingTabBar({ state, emitter, navigateToTab }: BottomTabBarPr
   });
 
   // Android is edge-to-edge, so a 3-button system nav bar (~48dp, e.g. on
-  // Samsung) overlaps a fixed bottom offset — float above the inset there.
+  // Samsung) overlaps a fixed bottom offset, so float above the inset there.
   // iOS keeps the original fixed offset.
   const bottomOffset = Platform.OS === "android" ? Math.max(24, insets.bottom + 12) : 24;
 

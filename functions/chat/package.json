@@ -1,7 +1,7 @@
 {
   "name": "chat",
   "version": "1.0.0",
-  "description": "SimpliCare assistant — answers medication and simple general questions via Claude.",
+  "description": "SimpliCare assistant: answers medication and simple general questions via Claude.",
   "type": "module",
   "main": "src/main.js",
   "engines": {

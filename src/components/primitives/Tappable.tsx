@@ -12,7 +12,7 @@ type Props = Omit<PressableProps, "style"> & {
   style?: StyleProp<ViewStyle>;
   // Scale while held: pressScale.button / .card / .icon, or 1 for none.
   scaleTo?: number;
-  // Fade while held — iOS text-button behaviour, for links and plain labels.
+  // Fade while held: iOS text-button behaviour, for links and plain labels.
   dim?: boolean;
 };
 

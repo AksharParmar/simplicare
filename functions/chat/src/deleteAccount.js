@@ -91,7 +91,7 @@ export async function handleDeleteAccount({ req, res, log, error, userId }) {
     // Limiter counters carry the userId; drop them too (best-effort).
     await purgeRateLimitDocs(req, userId).catch((e) => error(`rate-limit cleanup failed: ${e?.message ?? e}`));
 
-    // 3. The user record last — this also invalidates all sessions.
+    // 3. The user record last; this also invalidates all sessions.
     await users.delete(userId);
 
     log(`deleted account ${userId}: ${deleted.meds} meds, ${deleted.adherence} adherence, photo=${deleted.photo}`);

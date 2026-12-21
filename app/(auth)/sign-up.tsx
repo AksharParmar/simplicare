@@ -25,7 +25,7 @@ import { haptic } from "../../src/utils/haptics";
 import { passwordError } from "../../src/utils/password";
 import { Tappable } from "../../src/components/primitives/Tappable";
 
-// Basic RFC-ish email shape check — catches typos/junk without being strict.
+// Basic RFC-ish email shape check: catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignUpScreen() {
@@ -78,7 +78,7 @@ export default function SignUpScreen() {
       return;
     }
 
-    // Fire off a verification email (non-blocking — sign-up already succeeded,
+    // Fire off a verification email (non-blocking: sign-up already succeeded,
     // and the verify gate on the AI screens can resend it).
     const verifyErr = await sendEmailVerification();
     if (verifyErr && __DEV__) console.warn(`[sign-up] verification email not sent: ${verifyErr}`);

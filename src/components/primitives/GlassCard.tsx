@@ -70,7 +70,7 @@ export function GlassCard({
   // expo-blur's BlurView is unreliable on Android: it ignores the parent's
   // rounded-corner clipping and renders as a flat white/dark SQUARE inside the
   // card (the artifact seen on the This Week, calendar, and Sync cards). So on
-  // Android we skip the real blur and use a more opaque solid fill — it reads as
+  // Android we skip the real blur and use a more opaque solid fill; it reads as
   // a clean frosted surface and clips to the rounded corners correctly.
   const isAndroid = Platform.OS === "android";
   // Reduce Transparency: no blur, near-solid fill (same as the Android path).

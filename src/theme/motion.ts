@@ -27,7 +27,7 @@ export const spring = {
   // A sheet/drawer/card released from a drag: carries the finger's velocity,
   // so a little overshoot reads as momentum (Apple's drawer: 0.8 / 0.3).
   fling: appleSpring(0.3, 0.8),
-  // Small celebratory pop (dose checked) — the one deliberate bounce.
+  // Small celebratory pop (dose checked), the one deliberate bounce.
   pop: appleSpring(0.28, 0.75),
   // Something leaving the screen (sheet, dialog, toast, drawer). Slightly
   // under-damped but clamped, so it moves like a spring yet stops dead at the

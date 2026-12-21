@@ -81,7 +81,7 @@ export default function ProfileScreen() {
     getAppIcon().then((key) => {
       setIconKey(key);
       // Android activity-alias switches can be undone by a reinstall (e.g.
-      // dev builds) — re-queue the saved choice so the launcher converges.
+      // dev builds); re-queue the saved choice so the launcher converges.
       // The swap is applied on background and skipped when already in sync.
       if (Platform.OS === "android") {
         (key === DEFAULT_ICON ? resetAppIcon() : setAlternateAppIcon(APP_ICON_ALIAS[key])).catch(
@@ -108,7 +108,7 @@ export default function ProfileScreen() {
   };
 
   // Persist the choice, then swap the real launcher icon (alternate icon on
-  // iOS; activity-alias on Android, deferred until the app is backgrounded —
+  // iOS; activity-alias on Android, deferred until the app is backgrounded,
   // see app-icon.ts). Selecting the platform default resets to the manifest
   // icon rather than enabling an alias.
   const onChangeIcon = async (key: AppIconKey) => {

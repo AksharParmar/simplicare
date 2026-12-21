@@ -77,7 +77,7 @@ const BUBBLE_ENTERING = appleSpringify(FadeInDown.springify())
 // Swipe-to-close thresholds for the history drawer.
 const DRAWER_CLOSE_FRACTION = 0.35;
 
-// Markdown styling for assistant replies — white text on the glass bubble.
+// Markdown styling for assistant replies: white text on the glass bubble.
 const MD_STYLES = {
   body: { fontFamily: font.regular, fontSize: 15, lineHeight: 21, color: "#fff" },
   paragraph: { marginTop: 0, marginBottom: 8, color: "#fff" },
@@ -98,7 +98,7 @@ const MD_STYLES = {
     paddingHorizontal: 4,
     fontSize: 14,
   },
-  // The library defaults give these a light background — unreadable under our
+  // The library defaults give these a light background, unreadable under our
   // white text on the dark glass bubble, so restyle them to match.
   blockquote: {
     backgroundColor: "rgba(255,255,255,0.10)",
@@ -189,7 +189,7 @@ function reportResponse(content: string) {
   );
 }
 
-// `animate` is only true for messages appended in this session — restored
+// `animate` is only true for messages appended in this session; restored
 // history and switched-to chats appear in place without replaying entrances.
 function Bubble({ message, animate }: { message: ChatMessage; animate: boolean }) {
   const isUser = message.role === "user";
@@ -349,7 +349,7 @@ function ReplyFailed({ message, onRetry }: { message: string; onRetry: () => voi
 }
 
 // Left drawer for previous chats. Springs in from off-screen, follows the
-// finger on a leftward swipe, and plays its exit before the Modal unmounts —
+// finger on a leftward swipe, and plays its exit before the Modal unmounts.
 // `open` is the caller's intent, `mounted` keeps the Modal up until the slide
 // out finishes.
 function HistoryDrawer({
@@ -376,7 +376,7 @@ function HistoryDrawer({
   const swipeClosed = useRef(false);
 
   const finishClose = useCallback(() => {
-    // A reopen may have raced the exit animation — only unmount if still closed.
+    // A reopen may have raced the exit animation, so only unmount if still closed.
     if (!openRef.current) setMounted(false);
   }, []);
 
@@ -449,7 +449,7 @@ function HistoryDrawer({
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose}>
-      {/* A Modal is its own native window — it needs its own gesture root. */}
+      {/* A Modal is its own native window, so it needs its own gesture root. */}
       <GestureHandlerRootView style={{ flex: 1 }}>
         <GestureDetector gesture={pan}>
           <View style={{ flex: 1 }}>
@@ -594,7 +594,7 @@ export default function AIChatScreen() {
     if ("error" in result) {
       if (result.error === "unverified") {
         // Server says the email isn't verified (e.g. verified state changed
-        // server-side) — refresh so the verify gate below takes over.
+        // server-side); refresh so the verify gate below takes over.
         refreshUser().catch(() => {});
       }
       setSending(false);
@@ -674,7 +674,7 @@ export default function AIChatScreen() {
     );
   }
 
-  // Signed in but unverified — the server won't answer until the email is
+  // Signed in but unverified: the server won't answer until the email is
   // confirmed, so explain that up front instead of failing per message.
   if (user?.kind === "cloud" && !user.emailVerified) {
     return (
@@ -697,7 +697,7 @@ export default function AIChatScreen() {
           behavior="padding"
           keyboardVerticalOffset={Platform.OS === "ios" ? insets.top + 8 : 0}
         >
-          {/* Header — hamburger opens previous chats */}
+          {/* Header: hamburger opens previous chats */}
           <View style={{ paddingHorizontal: 24, paddingTop: 6, paddingBottom: 4 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center" }}>
               <Animated.View style={[{ position: "absolute", left: 0 }, historyPress.style]}>
@@ -724,7 +724,7 @@ export default function AIChatScreen() {
             </View>
             <View style={{ alignItems: "center", marginTop: 8, gap: 6 }}>
               <Pill tone="glass" leftIcon={<Icon name="Info" size={12} color="#fff" />}>
-                Informational only — not medical advice
+                Informational only, not medical advice
               </Pill>
               {messages.length > 0 ? (
                 <Text style={{ fontFamily: font.regular, fontSize: 11, color: "rgba(255,255,255,0.55)" }}>
@@ -823,7 +823,7 @@ export default function AIChatScreen() {
             </Animated.View>
           ) : null}
 
-          {/* Input bar — floats above the tab bar; hugs the keyboard when open */}
+          {/* Input bar: floats above the tab bar; hugs the keyboard when open */}
           <Animated.View
             style={[
               {
@@ -892,7 +892,7 @@ export default function AIChatScreen() {
           </Animated.View>
         </KeyboardAvoidingView>
 
-        {/* Previous chats — slide-over panel */}
+        {/* Previous chats: slide-over panel */}
         <HistoryDrawer open={historyOpen} onClose={closeHistory}>
           <View
             style={{

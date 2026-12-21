@@ -95,7 +95,7 @@ export default function AccountSecurityScreen() {
 
             {isLocal ? (
               <View style={{ alignItems: "center", marginTop: 60 }}>
-                <Pill tone="pale">Local mode — no account to manage</Pill>
+                <Pill tone="pale">Local mode, no account to manage</Pill>
                 <Text
                   style={{
                     fontFamily: font.regular,

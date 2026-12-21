@@ -14,7 +14,7 @@ type Props = {
   name: string;
   dose: string;
   time: string;
-  // The dose's time today has already passed — shown as a quiet "overdue" note.
+  // The dose's time today has already passed; shown as a quiet "overdue" note.
   overdue?: boolean;
   // Other doses today that are past due and untaken.
   moreOverdue?: number;

@@ -1,4 +1,4 @@
-# Google Play submission kit — Simplicare
+# Google Play submission kit: Simplicare
 
 Everything to copy-paste into Play Console, in the order the dashboard asks for it.
 Assets live in `store-assets/`. The AAB comes from EAS (production profile).
@@ -17,7 +17,7 @@ Play Console → **Create app**
 
 **App name (30 chars max):**
 ```
-Simplicare — Meds & Reminders
+Simplicare: Meds & Reminders
 ```
 (or just `Simplicare`)
 
@@ -36,15 +36,15 @@ watch your adherence streak grow.
 
 WHY SIMPLICARE
 
-• Beautiful, calm design — no clutter, no clinical coldness
-• Fast to set up — add a medication manually or scan the prescription label
-• Private by default — use it with no account at all, entirely on your device
+• Calm, uncluttered design that never feels clinical
+• Fast to set up: add a medication by hand or scan the prescription label
+• Private by default: use it with no account, entirely on your device
 
 WHAT YOU GET
 
 💊 Medication schedule
 Add each medication with dosage, frequency, and one or more daily times.
-Flexible schedules supported — daily, multiple times a day, or every few days.
+Daily, several times a day, or every few days. Simplicare handles all of them.
 
 🔔 Smart reminders
 A local notification at every scheduled dose time, so you never miss one.
@@ -54,9 +54,9 @@ Tap to mark doses taken, see your week at a glance, and keep your streak
 alive. Calendar and stats views show your history your way.
 
 ✨ SimpliCare AI assistant
-Ask about your medications and schedule in plain language — "What do I take
+Ask about your medications and schedule in plain language, like "What do I take
 this morning?", "What is this medication typically used for?" The assistant
-knows your med list and answers instantly. Informational only — not medical
+knows your med list and answers instantly. Informational only, not medical
 advice.
 
 📷 Label scanning
@@ -70,7 +70,7 @@ automatically.
 
 🔒 Privacy first
 Local mode keeps everything on your device. Cloud data is scoped to your
-account only, and you can delete your account — and all of its data — right
+account only, and you can delete your account and all of its data right
 from the app.
 
 Simplicare is currently in free beta. Fair-usage limits apply to AI features.
@@ -89,7 +89,7 @@ Support: support@simplicare.com
 | Phone screenshots | `store-assets/screenshots/01…06.png` | 1080×2400, upload all 6 |
 
 **Category & contact (Store settings):**
-- App category: **Medical** (or Health & Fitness — Medical fits a med tracker best)
+- App category: **Medical** (or Health & Fitness, but Medical fits a med tracker best)
 - Email: **support@simplicare.com**
 - External marketing: off (for now)
 
@@ -110,7 +110,7 @@ Work top-to-bottom; here are the answers:
 **App access:** "All or some functionality is restricted" → provide access instructions:
 ```
 Guest mode requires no login. To review cloud features (AI assistant, sync):
-create an account with any email in-app, or use the reviewer account —
+create an account with any email in-app, or use the reviewer account:
 email: akshar1869+playtest@gmail.com  password: SimpliTest2026
 ```
 
@@ -126,7 +126,7 @@ Not appealing to children.
 
 **News app:** No.  **COVID-19 tracing/status:** No.
 
-**Data safety** (the long one — answers below):
+**Data safety** (the long one, answers below):
 - Does your app collect or share user data? **Yes** (cloud accounts).
 - Data types collected:
   - **Personal info → Email address**: collected, required for account creation,
@@ -139,7 +139,7 @@ Not appealing to children.
   - **Photos** (only if user sets a profile photo): optional, app functionality,
     not shared, deletable.
 - Is all collected data encrypted in transit? **Yes** (HTTPS to Appwrite).
-- Do you provide a way to request deletion? **Yes** — in-app
+- Do you provide a way to request deletion? **Yes**, in-app
   (Settings → Account & security → Delete account) + web link (host a small
   page or reuse the privacy policy's deletion section URL/anchor).
 
@@ -155,7 +155,7 @@ Use: `https://simplicare-landing-site.vercel.app/privacy#delete-account`
 
 1. **Create new release**.
 2. First upload: accept **Play App Signing** enrollment (Google keeps the
-   signing key; EAS keeps the upload key — standard).
+   signing key; EAS keeps the upload key, which is standard).
 3. Upload the `.aab` from the EAS build page (production profile).
 4. Release name: `1.0.0 (2)` (auto-filled). Release notes:
    ```
@@ -174,13 +174,13 @@ production access:
 2. Add ~12+ testers (email list or Google Group). Each must **opt in via the
    link and install**.
 3. Keep them opted in for **14 consecutive days**.
-4. Then Play Console unlocks **"Apply for production"** — answer the short
+4. Then Play Console unlocks **"Apply for production"**. Answer the short
    questionnaire about your testing.
 
 ## 7. Production
 
 Promote the tested release to Production → submit for review (first review
-typically 1–7 days) → live.
+typically 1 to 7 days) → live.
 
 **Every future update:** bump `expo.android.versionCode` (EAS auto-increments)
 → `npx eas-cli build -p android --profile production` → upload to a track.
@@ -192,7 +192,7 @@ typically 1–7 days) → live.
 - [x] Production AAB building on EAS (version 1.0.0, code 2)
 - [x] Store icon, feature graphic, 6 screenshots in `store-assets/`
 - [x] Listing copy (this file)
-- [x] Privacy policy complete — effective July 21 2026, Pennsylvania governing law
+- [x] Privacy policy complete, effective July 21 2026, Pennsylvania governing law
 - [x] Privacy policy live at https://simplicare-landing-site.vercel.app/privacy
 - [ ] Play Console: app created, listing filled, declarations done
 - [ ] AAB uploaded to Internal testing

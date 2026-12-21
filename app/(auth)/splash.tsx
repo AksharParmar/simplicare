@@ -1,6 +1,6 @@
 // Welcome screen: a live preview of Home, the one-line promise, and a single
 // "Get started". Signing in and accounts come at the end of onboarding, not
-// here — a first-time visitor shouldn't have to pick a path before they know
+// here: a first-time visitor shouldn't have to pick a path before they know
 // what the app does.
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";

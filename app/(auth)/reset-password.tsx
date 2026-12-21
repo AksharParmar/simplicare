@@ -40,7 +40,7 @@ export default function ResetPasswordScreen() {
       await account.updateRecovery(userId, secret, password);
       setDone(true);
     } catch {
-      // Deliberately generic — don't leak whether the account exists or the
+      // Deliberately generic: don't leak whether the account exists or the
       // token state; expiry is the overwhelmingly common cause.
       setError("This reset link is invalid or has expired. Request a new one.");
     } finally {

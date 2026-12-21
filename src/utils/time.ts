@@ -44,7 +44,7 @@ export function intervalDaysOf(freq: string): number | null {
   return Number.isFinite(n) && n >= 2 ? n : null;
 }
 
-// Sensible default dose times per frequency — the user can edit each one.
+// Sensible default dose times per frequency; the user can edit each one.
 export function defaultTimesForFreq(freq: string): string[] {
   switch (freq) {
     case "twice":

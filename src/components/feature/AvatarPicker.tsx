@@ -65,7 +65,7 @@ export function AvatarPicker({ uri, onChange, size = 96, saving = false }: Props
         opacity: pressed ? 0.85 : 1,
       })}
     >
-      {/* Circular avatar — clips photo to a circle */}
+      {/* Circular avatar: clips photo to a circle */}
       <View
         style={{
           width: size,
@@ -97,7 +97,7 @@ export function AvatarPicker({ uri, onChange, size = 96, saving = false }: Props
         ) : null}
       </View>
 
-      {/* Camera badge — sibling overlay, lives outside the clipped circle */}
+      {/* Camera badge: sibling overlay, lives outside the clipped circle */}
       <View
         style={{
           position: "absolute",

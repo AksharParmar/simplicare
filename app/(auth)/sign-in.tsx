@@ -24,7 +24,7 @@ import { color, font, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
 import { Tappable } from "../../src/components/primitives/Tappable";
 
-// Basic RFC-ish email shape check — catches typos/junk without being strict.
+// Basic RFC-ish email shape check: catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInScreen() {

@@ -1,4 +1,4 @@
-// Auth provider — local (guest) vs cloud user, sign-up/in/out, account deletion, password reset & email verification.
+// Auth provider: local (guest) vs cloud user, sign-up/in/out, account deletion, password reset & email verification.
 import * as Linking from "expo-linking";
 import * as WebBrowser from "expo-web-browser";
 import type { ReactNode } from "react";
@@ -132,7 +132,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setUser(null);
         }
       } else {
-        // No mode set yet — fall back to detecting any existing cloud session.
+        // No mode set yet; fall back to detecting any existing cloud session.
         try {
           const me = await account.get();
           await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
@@ -163,7 +163,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signUp: AuthContextType["signUp"] = async ({ email, password, name }) => {
     try {
       const e = email.trim().toLowerCase();
-      // Passwords are used exactly as typed — never trimmed.
+      // Passwords are used exactly as typed, never trimmed.
       const p = password;
       const n = (name ?? "").trim();
       await account.create(ID.unique(), e, p, n || undefined);
@@ -171,7 +171,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await account.get();
 
       // If the user was in local mode before signing up, move their data over
-      // before flipping the mode flag. Failures here don't block sign-up — we
+      // before flipping the mode flag. Failures here don't block sign-up; we
       // log and surface partial-migration state to the caller. Reminders for
       // the migrated meds are rescheduled by ReminderSync once the user is set.
       let migration: MigrationResult | null = null;
@@ -279,7 +279,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = async () => {
     const wasLocal = user?.kind === "local";
-    // Scheduled reminders carry med names — don't leave them firing on the
+    // Scheduled reminders carry med names, so don't leave them firing on the
     // device once nobody is signed in. They're rescheduled on next sign-in.
     await cancelAllReminders();
     if (user?.kind === "cloud") {
@@ -309,7 +309,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const execution = await functions.createExecution(
         CHAT_FUNCTION_ID,
         JSON.stringify({ action: "delete-account" }),
-        false // synchronous — we need to know it worked before clearing state
+        false // synchronous: we need to know it worked before clearing state
       );
       let ok = execution.responseStatusCode < 400;
       try {
@@ -322,7 +322,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } catch {
       return "Couldn't delete your account. Please check your connection and try again.";
     }
-    // The user record is gone, so every session is already invalid — just
+    // The user record is gone, so every session is already invalid; just
     // clear local state. deleteSession would 401; don't bother.
     await cancelAllReminders();
     await clearChatHistory(user.id);

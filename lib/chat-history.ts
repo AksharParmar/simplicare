@@ -1,7 +1,7 @@
 import { storage } from "../src/utils/storage";
 import type { ChatMessage } from "./api/chat";
 
-// Per-account AI chat history, persisted on-device (not on our servers — the
+// Per-account AI chat history, persisted on-device (not on our servers; the
 // conversation can reference the user's meds, so keeping it local is the
 // privacy-safe choice). Conversations are stored as separate sessions so the
 // user can browse previous chats; any session idle for more than a week is
@@ -14,7 +14,7 @@ const MAX_SESSIONS = 20; // hard cap on stored conversations per account
 const MAX_MESSAGES = 100; // hard cap on stored turns per conversation
 
 const sessionsKey = (userId: string) => `chat-sessions:${userId}`;
-// Pre-sessions storage (single rolling thread) — migrated on first load.
+// Pre-sessions storage (single rolling thread), migrated on first load.
 const legacyKey = (userId: string) => `chat-history:${userId}`;
 
 type StoredMessage = ChatMessage & { ts: number };
@@ -46,7 +46,7 @@ export function daysUntilExpiry(session: ChatSession, now = Date.now()): number 
 }
 
 // Load all of a user's recent (<7 days) chats, newest first, pruning expired
-// ones — and migrating the old single-thread format if present.
+// ones, and migrating the old single-thread format if present.
 export async function loadSessions(userId: string): Promise<ChatSession[]> {
   const now = Date.now();
   const raw = await storage.get<ChatSession[]>(sessionsKey(userId), []);
@@ -74,7 +74,7 @@ export async function loadSessions(userId: string): Promise<ChatSession[]> {
 
 // Persist a conversation into its session (creating one when `sessionId` is
 // null) and return the session id. Chat is append-only, so existing turns keep
-// their original timestamps — the rolling 7-day window stays honest.
+// their original timestamps, so the rolling 7-day window stays honest.
 export async function saveSession(
   userId: string,
   sessionId: string | null,

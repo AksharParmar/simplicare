@@ -315,7 +315,7 @@ export default function OnboardingScreen() {
     try {
       await requestPermissions();
     } catch {
-      /* denied or unavailable — continue regardless */
+      /* denied or unavailable; continue regardless */
     }
     scrollToPage(2);
   };
@@ -329,7 +329,7 @@ export default function OnboardingScreen() {
       // useLocal is a context method (enters local/guest mode), not a React hook.
       // eslint-disable-next-line react-hooks/rules-of-hooks
       await useLocal();
-      // Navigate explicitly — the NavGate doesn't move local users out of (auth).
+      // Navigate explicitly: the NavGate doesn't move local users out of (auth).
       router.replace("/(app)/home" as never);
     } finally {
       setStarting(false);
@@ -413,7 +413,7 @@ export default function OnboardingScreen() {
             onScroll={onScroll}
             contentOffset={{ x: initialPage * width, y: 0 }}
             onLayout={() => {
-              // contentOffset isn't honoured everywhere (Android) — position
+              // contentOffset isn't honoured everywhere (Android), so position
               // once, without animation, on first layout.
               if (positioned.current || initialPage === 0) return;
               positioned.current = true;

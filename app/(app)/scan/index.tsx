@@ -151,7 +151,7 @@ export default function ScanScreen() {
 
   const onUpload = async () => {
     haptic.light();
-    // System photo picker — no library permission needed.
+    // System photo picker: no library permission needed.
     const res = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ["images"],
       quality: 0.85,
@@ -160,7 +160,7 @@ export default function ScanScreen() {
     router.push(`/(app)/scan/result?uri=${encodeURIComponent(res.assets[0].uri)}` as never);
   };
 
-  // Guest users have no session to authorize the (authenticated) scan call —
+  // Guest users have no session to authorize the (authenticated) scan call;
   // prompt them to sign in before we even ask for camera permission.
   if (isLocal) {
     return (
@@ -181,7 +181,7 @@ export default function ScanScreen() {
     );
   }
 
-  // Signed in but unverified — the scan function rejects these accounts.
+  // Signed in but unverified: the scan function rejects these accounts.
   if (user?.kind === "cloud" && !user.emailVerified) {
     return (
       <LightBackground>
@@ -199,7 +199,7 @@ export default function ScanScreen() {
   // so the only way forward is Settings (or a photo, which needs no camera).
   const blocked = permission && !permission.granted && !permission.canAskAgain;
 
-  // No permission yet — show the request screen.
+  // No permission yet: show the request screen.
   if (!permission) {
     return (
       <LightBackground>
@@ -306,7 +306,7 @@ export default function ScanScreen() {
         <Text style={styles.hint}>Line up the prescription label inside the frame</Text>
       </View>
 
-      {/* Bottom controls — the screen is a full-screen push with no tab bar,
+      {/* Bottom controls: the screen is a full-screen push with no tab bar,
           so the shutter sits just above the home indicator, in thumb reach. */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) + 28 }]}>
         <View style={styles.controlsRow}>

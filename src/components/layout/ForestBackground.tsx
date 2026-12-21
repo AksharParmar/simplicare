@@ -11,7 +11,7 @@ type Props = {
   style?: ViewStyle;
 };
 
-// Fade-to-zero of the same hue — interpolating the alpha channel only avoids
+// Fade-to-zero of the same hue: interpolating the alpha channel only avoids
 // the dark midpoint band that `"transparent"` (rgba(0,0,0,0)) would create.
 const SAGE_ON = "rgba(93,202,165,0.16)";
 const SAGE_OFF = "rgba(93,202,165,0)";

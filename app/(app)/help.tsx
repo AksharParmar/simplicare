@@ -48,7 +48,7 @@ export default function HelpSupportScreen() {
     {
       icon: "Info",
       label: "Medical disclaimer",
-      sub: "Informational only — not medical advice. Consult your provider.",
+      sub: "Informational only, not medical advice. Consult your provider.",
     },
   ];
 

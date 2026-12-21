@@ -374,7 +374,7 @@ function rangeTitle(range: CalendarRange, anchor: Dayjs): string {
   if (range === "day") return anchor.format("ddd, MMM D");
   if (range === "month") return anchor.format("MMMM YYYY");
   const start = anchor.startOf("week");
-  return `${start.format("MMM D")} – ${start.add(6, "day").format("MMM D")}`;
+  return `${start.format("MMM D")} - ${start.add(6, "day").format("MMM D")}`;
 }
 
 function step(range: CalendarRange, anchor: Dayjs, dir: 1 | -1): Dayjs {

@@ -15,7 +15,7 @@ import { haptic } from "../src/utils/haptics";
 type NavState = { index?: number; routes: NavRoute[] };
 type NavRoute = { name: string; params?: object; state?: NavState };
 
-// How many screens of this med (its detail and edit) sit on top of a stack —
+// How many screens of this med (its detail and edit) sit on top of a stack,
 // i.e. it was deleted from Edit. Searches the whole tree rather than assuming
 // where the app stack lives. 0 when none are open (deleted from the Meds
 // list): just close the dialog.

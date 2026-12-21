@@ -55,7 +55,7 @@ export default function OnboardingComplete() {
   const onContinue = async () => {
     setContinuing(true);
     try {
-      // Best moment to ask for notifications — the user just opted into the app.
+      // Best moment to ask for notifications: the user just opted into the app.
       await requestPermissions();
     } finally {
       setContinuing(false);

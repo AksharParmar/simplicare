@@ -1,4 +1,4 @@
-// Transparent '+' modal — manual add, as a floating bottom sheet.
+// Transparent '+' modal: manual add, as a floating bottom sheet.
 import { BlurView } from "expo-blur";
 import { useRef, useState } from "react";
 import {

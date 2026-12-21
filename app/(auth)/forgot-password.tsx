@@ -11,7 +11,7 @@ import { Field, FormError } from "../../src/components/primitives/Field";
 import { Icon } from "../../src/components/primitives/Icon";
 import { color, font, track } from "../../src/theme/tokens";
 
-// Basic RFC-ish email shape check — catches typos/junk without being strict.
+// Basic RFC-ish email shape check: catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ForgotPasswordScreen() {

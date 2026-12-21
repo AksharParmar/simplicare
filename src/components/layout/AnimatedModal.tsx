@@ -153,8 +153,8 @@ export function AnimatedModal({
 
   // Memoised: usePanGesture re-sends its config to the native handler and
   // re-shares its worklets whenever the config object changes. Inline, that
-  // happened on every render of the route — i.e. on every keystroke in the
-  // Quick Add form — loading the JS thread enough for the controlled name
+  // happened on every render of the route, i.e. on every keystroke in the
+  // Quick Add form, loading the JS thread enough for the controlled name
   // field to drop characters when typing fast.
   const panConfig = useMemo<PanGestureConfig>(
     () => ({
