@@ -5,7 +5,7 @@ Generated from project sources at 2026-12-21T01:44:34.403Z.
 
 ## Project
 
-- Name: simplicare-mobile
+- Name: simplicare
 - Product type: Unknown
 - Stack: react
 - Color mode: unknown
