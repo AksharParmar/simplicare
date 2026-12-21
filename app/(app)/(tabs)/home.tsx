@@ -28,6 +28,7 @@ import {
   tallyDay,
   toMedication,
 } from "../../../lib/api/medications";
+import { buildDayStats, computeStreaks } from "../../../lib/api/stats";
 import { AdherenceStrip, type DayState } from "../../../src/components/feature/AdherenceStrip";
 import { MedRow } from "../../../src/components/feature/MedRow";
 import { LoadError } from "../../../src/components/feature/LoadError";
@@ -89,12 +90,8 @@ function buildHistory(meds: Medication[], index: TakenIndex, from: Dayjs): Histo
       states.push(outcomeOf(tally));
     }
   }
-  let run = 0;
-  for (let d = today.subtract(1, "day"); !d.isBefore(from, "day"); d = d.subtract(1, "day")) {
-    const outcome = outcomeOf(tallyDay(meds, d, index));
-    if (outcome === "missed") break;
-    if (outcome === "taken") run += 1;
-  }
+  // Same streak rule as the Stats screen; today is added live by the caller.
+  const run = computeStreaks(buildDayStats(meds, index, from, today, "00:00").slice(0, -1)).current;
   return { states, todayIdx, runBeforeToday: run, weekBefore };
 }
 

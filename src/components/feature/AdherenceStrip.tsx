@@ -5,6 +5,7 @@ import { Icon } from "../primitives/Icon";
 import { SectionLabel } from "../primitives/SectionLabel";
 import { Tappable } from "../primitives/Tappable";
 import { pressScale } from "../../theme/motion";
+import { streakText } from "../../utils/time";
 
 // "none" = nothing was scheduled that day (e.g. before any med existed), so it
 // is neither taken nor missed. Today shows "taken" once all its doses are.
@@ -50,7 +51,7 @@ export function AdherenceStrip({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`This week, ${percent}% of doses taken${streakDays > 0 ? `, ${streakDays}-day streak` : ""}. ${summary}`}
+      accessibilityLabel={`This week, ${percent}% of doses taken${streakDays > 0 ? `, ${streakText(streakDays)}` : ""}. ${summary}`}
       accessibilityHint="Opens the adherence calendar"
     >
       {/* Flat, not glass: it's a summary below the day's doses, not the
@@ -77,7 +78,7 @@ export function AdherenceStrip({
           </View>
           {streakDays > 0 ? (
             <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.textSecondary, fontVariant: ["tabular-nums"] }}>
-              {streakDays === 1 ? "1-day streak" : `${streakDays}-day streak`}
+              {streakText(streakDays)}
             </Text>
           ) : null}
         </View>

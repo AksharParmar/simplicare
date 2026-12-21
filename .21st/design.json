@@ -2,37 +2,70 @@
   "version": 1,
   "project": {
     "name": "simplicare-mobile",
-    "productType": null,
+    "productType": "mobile health app (medication reminders)",
     "stack": [
-      "react"
+      "react-native",
+      "expo",
+      "expo-router",
+      "react-native-reanimated"
     ]
   },
   "sources": {
-    "tokens": [],
-    "components": [],
+    "tokens": [
+      "src/theme/tokens.ts",
+      "src/theme/motion.ts"
+    ],
+    "components": [
+      "src/components/primitives",
+      "src/components/feature",
+      "src/components/layout"
+    ],
     "assets": [
       "assets"
     ],
-    "instructions": []
+    "instructions": [
+      "README.md"
+    ]
   },
   "design": {
-    "colorMode": "unknown",
+    "colorMode": "light",
     "colors": {},
     "typography": {},
     "spacing": {},
     "radius": {},
     "shadows": {},
     "motion": {},
-    "density": "unknown"
+    "density": "comfortable"
   },
   "components": {
     "installed": [],
-    "preferredPrimitives": [],
+    "preferredPrimitives": [
+      "Button",
+      "Tappable",
+      "Segmented",
+      "SectionLabel",
+      "Skeleton",
+      "Icon",
+      "NavHeader",
+      "LightBackground",
+      "LoadError"
+    ],
     "patterns": []
   },
   "constraints": {
-    "must": [],
-    "avoid": []
+    "must": [
+      "Use tokens from src/theme/tokens.ts (color, font, radius, shadow, track); fonts are set via font.* in style objects",
+      "Text on light surfaces uses color.ink / textSecondary / gray; teal text uses color.accent, never color.teal",
+      "Every data screen has loading (Skeleton), first-load error (LoadError + retry) and empty states",
+      "Motion via src/theme/motion.ts presets; entrances are a single short fade-and-rise",
+      "Sentence-case section labels; serif (Instrument Serif) for numerals and titles"
+    ],
+    "avoid": [
+      "Web/shadcn/Tailwind components (this is React Native)",
+      "Gradients, glows, uppercase tracked eyebrows, emoji labels, sparkle icons",
+      "Gamified or alarming copy about missed doses; no diagnosis or dosing advice",
+      "Em dashes in UI copy"
+    ]
   },
   "decisions": [],
   "evidence": [

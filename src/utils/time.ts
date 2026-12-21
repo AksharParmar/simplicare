@@ -146,3 +146,14 @@ export function todayLabel(): string {
   return dayjs().format("dddd, MMM D");
 }
 
+
+// Day counts, worded the same everywhere: "1 day", "12 days".
+export function daysText(n: number): string {
+  return n === 1 ? "1 day" : `${n} days`;
+}
+
+// A streak always reads "N-day streak" (the hyphenated adjective never takes
+// a plural: "12-day streak", not "12-days streak").
+export function streakText(n: number): string {
+  return `${n}-day streak`;
+}
