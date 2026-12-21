@@ -59,7 +59,7 @@ export default function HelpSupportScreen() {
           <NavHeader title="Help & support" onBack={() => router.back()} />
 
           <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: color.ink, marginTop: 8 }}>
-            We&apos;re here to help.
+            We&apos;re here to help
           </Text>
 
           <View style={[styles.card, { marginTop: 18 }]}>

@@ -247,7 +247,7 @@ export default function ProfileScreen() {
                   accessibilityHint="Edit your name"
                 >
                   <Text style={{ fontFamily: font.serif, fontSize: 32, letterSpacing: track(32), color: color.ink, textAlign: "center" }}>
-                    {user?.name?.trim() || "Welcome"}
+                    {user?.name?.trim() || "Add your name"}
                   </Text>
                 </Tappable>
               )}
@@ -280,12 +280,12 @@ export default function ProfileScreen() {
                       width: 44,
                       height: 44,
                       borderRadius: 14,
-                      backgroundColor: color.teal,
+                      backgroundColor: color.accent,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <Icon name="Sparkles" size={20} color="#fff" />
+                    <Icon name="Cloud" size={20} color={color.onAccent} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }}>
@@ -299,7 +299,7 @@ export default function ProfileScreen() {
                         marginTop: 2,
                       }}
                     >
-                      Back up your data and use across devices.
+                      Back up your meds and use them on other devices
                     </Text>
                   </View>
                   <Icon name="ChevronRight" size={20} color={color.gray} />
@@ -327,8 +327,8 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/(app)/stats" as never)}
               />
               <SettingRow
-                icon="Sparkles"
-                label="SimpliCare AI"
+                icon="MessageSquare"
+                label="Assistant"
                 onPress={() => router.push("/(app)/ai-chat" as never)}
               />
               <SettingRow

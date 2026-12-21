@@ -19,7 +19,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { usePressScale } from "../../hooks/usePressScale";
 import { useReduceTransparency } from "../../hooks/useReduceTransparency";
-import { timing } from "../../theme/motion";
+import { pressScale, timing } from "../../theme/motion";
 import { color, font, radius } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 
@@ -54,7 +54,7 @@ export function GlassPill({
   const labelColor = light ? color.forest : "#FFFFFF";
   const reduceMotion = useReducedMotion();
   const reduceTransparency = useReduceTransparency();
-  const press = usePressScale(0.96);
+  const press = usePressScale(pressScale.button);
   const pressed = useSharedValue(0);
   const sweep = useSharedValue(0);
   const [width, setWidth] = useState(0);

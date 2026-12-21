@@ -146,9 +146,3 @@ export function todayLabel(): string {
   return dayjs().format("dddd, MMM D");
 }
 
-export function greetingFor(name?: string | null): string {
-  const h = dayjs().hour();
-  const base = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-  const trimmed = name?.trim();
-  return trimmed ? `${base}, ${trimmed}.` : `${base}.`;
-}

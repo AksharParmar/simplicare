@@ -1,7 +1,7 @@
 // Post-sign-up confirmation screen -> Home.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   FadeInDown,
   useAnimatedStyle,
@@ -109,19 +109,20 @@ export default function OnboardingComplete() {
                 lineHeight: 52,
               }}
             >
-              You&apos;re all{"\n"}
-              <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>set</Text>.
+              Your account{"\n"}is ready
             </Animated.Text>
             <Animated.Text
               entering={enter(1)}
               style={{
-                fontFamily: font.light,
+                fontFamily: font.regular,
                 fontSize: 17,
                 color: color.whiteAlpha.a72,
                 marginTop: 14,
               }}
             >
-              Let&apos;s add your first medication.
+              {migrated > 0
+                ? "Your medications are backed up and sync across your devices."
+                : "Add your first medication to start getting reminders."}
             </Animated.Text>
 
             {migrated > 0 ? (

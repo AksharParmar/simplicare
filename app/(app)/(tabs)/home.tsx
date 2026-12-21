@@ -502,7 +502,7 @@ function EmptyState({
           lineHeight: 36,
         }}
       >
-        Nothing scheduled{"\n"}yet.
+        No medications yet
       </Text>
       <Text
         style={{

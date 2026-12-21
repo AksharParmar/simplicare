@@ -55,7 +55,7 @@ export function VerifyEmailGate({ feature, tone = "light" }: Props) {
         <Icon name="Mail" size={34} color={dark ? "#fff" : color.teal} />
       </View>
       <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: titleColor, textAlign: "center" }}>
-        Verify your email to use {feature}.
+        Verify your email to use {feature}
       </Text>
       <Text
         style={{

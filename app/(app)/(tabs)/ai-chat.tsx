@@ -666,7 +666,8 @@ export default function AIChatScreen() {
           <CloudGate
             tone="dark"
             feature="the assistant"
-            description="The AI assistant is a cloud feature. Create a free account to ask about your medications and get answers."
+            icon="MessageSquare"
+            description="Answers come from our server, so your question and medication list leave this phone. That needs an account, which is free."
           />
         </SafeAreaView>
       </ForestBackground>
@@ -746,13 +747,13 @@ export default function AIChatScreen() {
                 exiting={FadeOut.duration(140)}
                 style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 30 }}
               >
-                <Icon name="Sparkles" size={34} color={color.sage} />
+                <Icon name="MessageSquare" size={32} color={color.sage} strokeWidth={1.75} />
                 <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: "#fff", textAlign: "center" }}>
                   How can I help?
                 </Text>
                 <Text
                   style={{
-                    fontFamily: font.light,
+                    fontFamily: font.regular,
                     fontSize: 14,
                     color: "rgba(255,255,255,0.72)",
                     textAlign: "center",
@@ -814,7 +815,6 @@ export default function AIChatScreen() {
                       borderColor: "rgba(255,255,255,0.16)",
                     })}
                   >
-                    <Icon name="Sparkles" size={14} color={color.sage} />
                     <Text style={{ fontFamily: font.regular, fontSize: 14, color: "#fff", flex: 1 }}>{s}</Text>
                     <Icon name="ChevronRight" size={16} color="rgba(255,255,255,0.5)" />
                   </Pressable>
@@ -956,7 +956,7 @@ export default function AIChatScreen() {
                     marginTop: 30,
                   }}
                 >
-                  No previous chats yet.
+                  No previous chats yet
                 </Text>
               ) : (
                 sessions.map((s) => {

@@ -105,7 +105,7 @@ function DayEmpty() {
         textAlign: "center",
       }}
     >
-      Nothing scheduled.
+      Nothing scheduled
     </Text>
   );
 }

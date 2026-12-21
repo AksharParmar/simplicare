@@ -1,14 +1,17 @@
 import { useRouter } from "expo-router";
 import { Text, View } from "react-native";
 import { Button } from "../primitives/Button";
-import { Icon } from "../primitives/Icon";
+import { Icon, type IconName } from "../primitives/Icon";
 import { color, font, track } from "../../theme/tokens";
 import { Tappable } from "../primitives/Tappable";
 
 type Props = {
-  // The feature being gated, phrased to follow "Sign in to use ___."
+  // The feature being gated, phrased to follow "Sign in to use ___".
   feature: string;
   description: string;
+  icon: IconName;
+  // A way to carry on without an account (e.g. "Add it manually instead").
+  alternative?: { label: string; onPress: () => void };
   // "dark" for the forest background (AI), "light" for the light background (scan).
   tone?: "dark" | "light";
 };
@@ -17,7 +20,7 @@ type Props = {
 // label scanner). Those features run through authenticated Appwrite functions,
 // so a guest has no session to authorize the call. This prompts them to create
 // an account or sign in instead of failing with a confusing error.
-export function CloudGate({ feature, description, tone = "light" }: Props) {
+export function CloudGate({ feature, description, icon, alternative, tone = "light" }: Props) {
   const router = useRouter();
   const dark = tone === "dark";
   const titleColor = dark ? "#fff" : color.ink;
@@ -35,10 +38,13 @@ export function CloudGate({ feature, description, tone = "light" }: Props) {
           justifyContent: "center",
         }}
       >
-        <Icon name="Sparkles" size={34} color={dark ? "#fff" : color.teal} />
+        <Icon name={icon} size={32} color={dark ? "#fff" : color.teal} strokeWidth={1.75} />
       </View>
-      <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: titleColor, textAlign: "center" }}>
-        Sign in to use {feature}.
+      <Text
+        accessibilityRole="header"
+        style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: titleColor, textAlign: "center" }}
+      >
+        Sign in to use {feature}
       </Text>
       <Text
         style={{
@@ -65,6 +71,17 @@ export function CloudGate({ feature, description, tone = "light" }: Props) {
             I already have an account
           </Text>
         </Tappable>
+        {alternative ? (
+          <Tappable
+            dim
+            scaleTo={1}
+            onPress={alternative.onPress}
+            hitSlop={8}
+            style={{ alignItems: "center", paddingVertical: 10 }}
+          >
+            <Text style={{ fontFamily: font.regular, fontSize: 14, color: subColor }}>{alternative.label}</Text>
+          </Tappable>
+        ) : null}
       </View>
     </View>
   );

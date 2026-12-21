@@ -56,7 +56,7 @@ export default function SignInScreen() {
     if (!EMAIL_RE.test(email.trim())) {
       haptic.error();
       emailRef.current?.focus();
-      setError("Please enter a valid email address.");
+      setError("Enter an email like name@example.com.");
       return;
     }
     setSubmitting(true);
@@ -100,18 +100,18 @@ export default function SignInScreen() {
                 lineHeight: 41,
               }}
             >
-              Welcome back.
+              Sign in
             </Animated.Text>
             <Animated.Text
               entering={enterUp(2)}
               style={{
-                fontFamily: font.light,
+                fontFamily: font.regular,
                 fontSize: 16,
                 color: color.whiteAlpha.a70,
                 marginTop: 10,
               }}
             >
-              Sign in to continue your routine.
+              Restore your meds and reminders on this phone.
             </Animated.Text>
 
             <View style={{ marginTop: 30, gap: 16 }}>
@@ -213,7 +213,7 @@ export default function SignInScreen() {
                       textAlign: "center",
                     }}
                   >
-                    or use without an account
+                    Continue without an account
                   </Text>
                 </Tappable>
               </Animated.View>

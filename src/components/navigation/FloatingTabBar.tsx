@@ -31,7 +31,7 @@ type TabKey = "home" | "medications" | "ai-chat" | "profile";
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: "home", label: "Home", icon: "Home" },
   { key: "medications", label: "Meds", icon: "Pill" },
-  { key: "ai-chat", label: "AI", icon: "Sparkles" },
+  { key: "ai-chat", label: "Assistant", icon: "MessageSquare" },
   { key: "profile", label: "You", icon: "User" },
 ];
 

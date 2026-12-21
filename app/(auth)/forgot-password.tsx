@@ -53,11 +53,11 @@ export default function ForgotPasswordScreen() {
             {!sent ? (
               <>
                 <Text style={{ fontFamily: font.serif, fontSize: 38, letterSpacing: track(38), color: "#fff", marginTop: 10 }}>
-                  Reset password.
+                  Reset your password
                 </Text>
                 <Text
                   style={{
-                    fontFamily: font.light,
+                    fontFamily: font.regular,
                     fontSize: 16,
                     color: color.whiteAlpha.a70,
                     marginTop: 10,
@@ -102,11 +102,11 @@ export default function ForgotPasswordScreen() {
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
                 <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
-                  Check your inbox.
+                  Check your inbox
                 </Text>
                 <Text
                   style={{
-                    fontFamily: font.light,
+                    fontFamily: font.regular,
                     fontSize: 16,
                     color: color.whiteAlpha.a72,
                   }}

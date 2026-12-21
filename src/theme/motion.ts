@@ -28,7 +28,7 @@ export const spring = {
   // so a little overshoot reads as momentum (Apple's drawer: 0.8 / 0.3).
   fling: appleSpring(0.3, 0.8),
   // Small celebratory pop (dose checked) — the one deliberate bounce.
-  pop: appleSpring(0.28, 0.6),
+  pop: appleSpring(0.28, 0.75),
   // Something leaving the screen (sheet, dialog, toast, drawer). Slightly
   // under-damped but clamped, so it moves like a spring yet stops dead at the
   // edge, and the completion callback fires the moment it's gone.
@@ -45,7 +45,7 @@ export const timing = {
 export const pressScale = {
   button: 0.97,
   card: 0.985,
-  icon: 0.86,
+  icon: 0.92,
 } as const;
 
 // Where a released gesture would come to rest, scroll-deceleration style
@@ -82,8 +82,11 @@ export function appleSpringify<T extends SpringBuilder<T>>(builder: T, response 
 // Rows/fields reflowing when siblings appear or disappear.
 export const layoutSpring = () => appleSpringify(LinearTransition.springify());
 
-// Staggered spring entrance for stacked content (auth screens): item `i`
-// rises into place ~90ms after the one above it. Critically damped: content
+// Entrance for stacked content (auth screens): a short fade and an 8pt rise,
+// the first few items a beat apart and the rest together, so a form is ready
+// in ~300ms instead of trickling in item by item. Critically damped: content
 // appearing on its own has no momentum to overshoot with.
-export const enterUp = (i: number, base = 80) =>
-  appleSpringify(FadeInDown.springify(), 0.5).delay(base + i * 90);
+export const enterUp = (i: number, base = 40) =>
+  appleSpringify(FadeInDown.springify(), 0.4)
+    .withInitialValues({ opacity: 0, transform: [{ translateY: 8 }] })
+    .delay(base + Math.min(i, 3) * 40);

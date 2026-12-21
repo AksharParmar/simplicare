@@ -172,7 +172,9 @@ export default function ScanScreen() {
           <CloudGate
             tone="light"
             feature="the scanner"
-            description="Label scanning is a cloud feature. Create a free account to snap a prescription label and auto-fill the medication."
+            icon="Camera"
+            description="The label photo is read on our server, so it leaves this phone. That needs an account, which is free."
+            alternative={{ label: "Add it manually instead", onPress: () => router.replace("/quick-add" as never) }}
           />
         </SafeAreaView>
       </LightBackground>

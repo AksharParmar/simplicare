@@ -30,7 +30,7 @@ export default function StatsScreen() {
               <Icon name="Flame" size={32} color={color.teal} />
             </View>
             <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: color.ink, textAlign: "center" }}>
-              Coming soon.
+              Coming soon
             </Text>
             <Text
               style={{

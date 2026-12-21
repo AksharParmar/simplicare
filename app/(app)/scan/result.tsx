@@ -37,8 +37,8 @@ import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../../
 import { Tappable } from "../../../src/components/primitives/Tappable";
 
 // Form rows rise in one after another rather than landing as a single block.
-const STAGGER_MS = 55;
-const rise = (i: number) => FadeInDown.duration(320).delay(80 + i * STAGGER_MS);
+// The form arrives as one block: a short fade and rise, no per-field stagger.
+const rise = (_i: number) => FadeInDown.duration(260).delay(80).withInitialValues({ transform: [{ translateY: 8 }] });
 
 export default function ScanResultScreen() {
   const router = useRouter();

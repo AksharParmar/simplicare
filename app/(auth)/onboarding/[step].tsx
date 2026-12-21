@@ -50,7 +50,10 @@ const DOT_ACTIVE = 22;
 const ANSWER_ADVANCE_MS = 280;
 
 // Staggered first-show entrance for the pieces of a page.
-const rise = (i: number) => FadeInDown.duration(420).delay(120 + i * 90);
+const rise = (i: number) =>
+  FadeInDown.duration(300)
+    .delay(80 + Math.min(i, 2) * 40)
+    .withInitialValues({ transform: [{ translateY: 8 }] });
 
 // One pagination dot. Width and colour follow the scroll position continuously,
 // so the active pill stretches across as the page slides.
@@ -142,13 +145,9 @@ function Title({ children }: { children: ReactNode }) {
   );
 }
 
-function Accent({ children }: { children: ReactNode }) {
-  return <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>{children}</Text>;
-}
-
 function Subtitle({ children }: { children: ReactNode }) {
   return (
-    <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72, marginTop: 12, lineHeight: 22 }}>
+    <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a72, marginTop: 12, lineHeight: 22 }}>
       {children}
     </Text>
   );
@@ -174,21 +173,9 @@ const GOALS: { id: Goal; icon: IconName; label: string }[] = [
 
 // Page 2's promise, in the words of the goal they picked.
 const REMINDER_TITLE: Record<Goal, ReactNode> = {
-  "never-miss": (
-    <>
-      We&apos;ll make sure you <Accent>never miss</Accent> one.
-    </>
-  ),
-  juggle: (
-    <>
-      Every med, <Accent>right on time</Accent>.
-    </>
-  ),
-  streak: (
-    <>
-      Build a streak <Accent>that lasts</Accent>.
-    </>
-  ),
+  "never-miss": "A reminder the moment each dose is due",
+  juggle: "Each med reminds you at its own time",
+  streak: "Daily reminders keep your streak going",
 };
 
 function GoalOption({
@@ -437,7 +424,7 @@ export default function OnboardingScreen() {
             <Page index={0} current={page === 0} progress={progress} width={width}>
               <Animated.View entering={rise(0)}>
                 <Title>
-                  What matters <Accent>most</Accent> to you?
+                  What matters most to you?
                 </Title>
                 <Subtitle>Pick one.</Subtitle>
               </Animated.View>
@@ -510,10 +497,10 @@ export default function OnboardingScreen() {
               </View>
               <View>
                 <Title>
-                  You&apos;re <Accent>all set</Accent>.
+                  Start on this phone
                 </Title>
                 <Subtitle>
-                  Your meds stay private on this phone. No account needed — add one anytime to back up and sync.
+                  Your meds stay private on this phone, with no account needed. Add one anytime to back up and sync.
                 </Subtitle>
               </View>
             </Page>

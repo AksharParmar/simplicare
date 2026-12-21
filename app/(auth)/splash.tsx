@@ -50,7 +50,7 @@ export default function SplashScreen() {
           <Animated.Text
             entering={enter(3)}
             style={{
-              fontFamily: font.light,
+              fontFamily: font.regular,
               fontSize: 16,
               color: color.whiteAlpha.a70,
               textAlign: "center",
@@ -61,7 +61,7 @@ export default function SplashScreen() {
             Gentle reminders for every medication,{"\n"}kept private on your phone.
           </Animated.Text>
           <Animated.View entering={enter(4)} style={{ paddingHorizontal: 8 }}>
-            <GlassPill tone="light" shimmer onPress={() => router.push("/(auth)/onboarding/1" as never)}>
+            <GlassPill tone="light" onPress={() => router.push("/(auth)/onboarding/1" as never)}>
               Get started
             </GlassPill>
           </Animated.View>

@@ -64,9 +64,9 @@ export default function ResetPasswordScreen() {
             {!linkValid ? (
               <View style={{ marginTop: 30, gap: 16 }}>
                 <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
-                  Link problem.
+                  That link didn’t work
                 </Text>
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a70 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a70 }}>
                   This reset link is incomplete. Open the link from your email again, or request a
                   new one.
                 </Text>
@@ -89,9 +89,9 @@ export default function ResetPasswordScreen() {
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
                 <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
-                  Password updated.
+                  Password updated
                 </Text>
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a72 }}>
                   You can sign in with your new password now.
                 </Text>
                 <View style={{ height: 8 }} />
@@ -102,7 +102,7 @@ export default function ResetPasswordScreen() {
             ) : (
               <>
                 <Text style={{ fontFamily: font.serif, fontSize: 38, letterSpacing: track(38), color: "#fff", marginTop: 30 }}>
-                  Choose a new password.
+                  Choose a new password
                 </Text>
                 <View style={{ marginTop: 28, gap: 16 }}>
                   <Field

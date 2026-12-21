@@ -125,18 +125,18 @@ export default function SignUpScreen() {
                 lineHeight: 41,
               }}
             >
-              Create your account.
+              Create your account
             </Animated.Text>
             <Animated.Text
               entering={enterUp(2)}
               style={{
-                fontFamily: font.light,
+                fontFamily: font.regular,
                 fontSize: 16,
                 color: color.whiteAlpha.a70,
                 marginTop: 10,
               }}
             >
-              Takes less than a minute.
+              Back up your meds and sync them across devices. Needed for the assistant and label scan.
             </Animated.Text>
 
             <View style={{ marginTop: 30, gap: 16 }}>

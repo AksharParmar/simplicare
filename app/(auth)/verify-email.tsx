@@ -52,7 +52,7 @@ export default function VerifyEmailScreen() {
             {state === "working" ? (
               <>
                 <ActivityIndicator color={color.sage} />
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a72 }}>
                   Verifying your email…
                 </Text>
               </>
@@ -71,9 +71,9 @@ export default function VerifyEmailScreen() {
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
                 <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
-                  Email verified.
+                  Email verified
                 </Text>
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a72 }}>
                   Thanks — your email address is confirmed.
                 </Text>
                 <View style={{ height: 8 }} />
@@ -82,9 +82,9 @@ export default function VerifyEmailScreen() {
             ) : (
               <>
                 <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
-                  Link problem.
+                  That link didn’t work
                 </Text>
-                <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
+                <Text style={{ fontFamily: font.regular, fontSize: 16, color: color.whiteAlpha.a72 }}>
                   This verification link is invalid or has expired. You can request a new one from
                   Account &amp; security.
                 </Text>
