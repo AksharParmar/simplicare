@@ -363,7 +363,7 @@ export default function OnboardingScreen() {
       return true;
     });
     return () => sub.remove();
-  }, [page, width]);
+  }, [page, width, scrollRef]);
 
   // Pages move on their own (after a goal is picked); tell screen readers.
   const announced = useRef(page);

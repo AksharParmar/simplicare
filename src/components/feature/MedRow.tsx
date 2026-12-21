@@ -1,3 +1,4 @@
+import dayjs from "dayjs";
 import { Text, View } from "react-native";
 import { color, font } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
@@ -11,6 +12,9 @@ type Props = {
   timeLabel: string;
   dose: string;
   taken: boolean;
+  // When it was marked taken: shown as a "Taken 8:14 AM" stamp, the answer
+  // to "did I take it?" (absent on legacy records).
+  takenAtISO?: string;
   // Time has passed and it isn't taken yet.
   late?: boolean;
   first?: boolean;
@@ -18,7 +22,8 @@ type Props = {
   onOpen?: () => void;
 };
 
-export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, onOpen }: Props) {
+export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, onToggle, onOpen }: Props) {
+  const stamp = taken ? (takenAtISO ? `Taken ${dayjs(takenAtISO).format("h:mm A")}` : "Taken") : null;
   const toggle = () => {
     if (taken) haptic.light();
     else haptic.success();
@@ -29,8 +34,8 @@ export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, on
       style={{
         flexDirection: "row",
         alignItems: "center",
-        gap: 14,
-        paddingVertical: 12,
+        gap: 16,
+        paddingVertical: 14,
         borderTopWidth: first ? 0 : 1,
         borderTopColor: "rgba(0,0,0,0.06)",
       }}
@@ -44,7 +49,7 @@ export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, on
         hitSlop={10}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: taken }}
-        accessibilityLabel={`${name}, ${dose}, ${timeLabel}${late ? ", late" : ""}`}
+        accessibilityLabel={`${name}, ${dose}, ${timeLabel}${late ? ", late" : ""}${stamp ? `, ${stamp}` : ""}`}
         accessibilityActions={onOpen ? [{ name: "activate" }, { name: "open", label: "Open details" }] : undefined}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === "open") onOpen?.();
@@ -66,8 +71,7 @@ export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, on
           style={{
             fontFamily: font.medium,
             fontSize: 16,
-            color: taken ? color.gray : color.ink,
-            textDecorationLine: taken ? "line-through" : "none",
+            color: taken ? color.textSecondary : color.ink,
           }}
           numberOfLines={2}
         >
@@ -75,9 +79,16 @@ export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, on
         </Text>
         <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, fontVariant: ["tabular-nums"] }}>
           {timeLabel} · {dose}
-          {taken ? " · Taken" : ""}
           {late ? <Text style={{ color: color.danger }}> · Late</Text> : null}
         </Text>
+        {stamp ? (
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
+            <Icon name="Check" size={12} color={color.accent} strokeWidth={2.4} />
+            <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.accent, fontVariant: ["tabular-nums"] }}>
+              {stamp}
+            </Text>
+          </View>
+        ) : null}
       </Tappable>
       {onOpen ? (
         <Tappable

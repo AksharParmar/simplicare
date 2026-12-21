@@ -6,8 +6,7 @@ import dayjs from "dayjs";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { StyleSheet, Text, View, type ViewStyle } from "react-native";
-import { color, font } from "../../theme/tokens";
-import { greetingFor, todayLabel } from "../../utils/time";
+import { color, font, track } from "../../theme/tokens";
 import { Icon } from "../primitives/Icon";
 import { SectionLabel } from "../primitives/SectionLabel";
 import { Wordmark } from "../primitives/Wordmark";
@@ -20,6 +19,11 @@ const BASE_W = 360;
 const BASE_H = 640;
 
 const noop = () => {};
+
+// A plausible "taken at" time this morning for the sample rows.
+function sampleTaken(h: number, m: number): string {
+  return dayjs().hour(h).minute(m).toISOString();
+}
 
 function weekStates(): { states: DayState[]; todayIdx: number } {
   const todayIdx = dayjs().day();
@@ -59,32 +63,32 @@ function Screen() {
         <Text
           style={{
             fontFamily: font.serif,
-            fontSize: 44,
+            fontSize: 34,
             color: color.ink,
-            lineHeight: 48,
-            letterSpacing: -0.4,
-            marginTop: 26,
+            lineHeight: 38,
+            letterSpacing: track(34),
+            marginTop: 24,
           }}
         >
-          {greetingFor(null)}
+          {dayjs().format("dddd, MMMM D")}
         </Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 8 }}>
-          {`${todayLabel()} · 2 of 3 taken`}
+        <Text style={{ fontFamily: font.regular, fontSize: 15, color: color.textSecondary, marginTop: 4, marginBottom: 20 }}>
+          2 of 3 doses taken
         </Text>
 
-        <AdherenceStrip percent={100} streakDays={12} weekStates={states} todayIdx={todayIdx} />
         <NextDoseCard name="Atorvastatin" dose="20 mg" time="8:00 PM" onTake={noop} />
 
         <SectionLabel
-          leftIcon={<Icon name="Sun" size={13} color={color.gray} strokeWidth={1.8} />}
-          style={{ paddingTop: 20 }}
+          leftIcon={<Icon name="Sun" size={14} color={color.gray} strokeWidth={1.75} />}
+          style={{ paddingTop: 24 }}
         >
           Morning
         </SectionLabel>
         <View style={styles.card}>
-          <MedRow name="Metformin" timeLabel="8:00 AM" dose="500 mg" taken first onToggle={noop} />
-          <MedRow name="Vitamin D" timeLabel="8:00 AM" dose="1000 IU" taken onToggle={noop} />
+          <MedRow name="Metformin" timeLabel="8:00 AM" dose="500 mg" taken takenAtISO={sampleTaken(8, 4)} first onToggle={noop} />
+          <MedRow name="Vitamin D" timeLabel="8:00 AM" dose="1000 IU" taken takenAtISO={sampleTaken(8, 6)} onToggle={noop} />
         </View>
+        <AdherenceStrip percent={96} streakDays={12} weekStates={states} todayIdx={todayIdx} />
       </View>
     </View>
   );

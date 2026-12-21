@@ -1,9 +1,7 @@
 import dayjs from "dayjs";
 import { Text, View } from "react-native";
-import { color, font, track } from "../../theme/tokens";
-import { GlassCard } from "../primitives/GlassCard";
+import { color, font, radius, track } from "../../theme/tokens";
 import { Icon } from "../primitives/Icon";
-import { Pill } from "../primitives/Pill";
 import { SectionLabel } from "../primitives/SectionLabel";
 import { Tappable } from "../primitives/Tappable";
 import { pressScale } from "../../theme/motion";
@@ -52,10 +50,21 @@ export function AdherenceStrip({
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`This week, ${percent}% on track, ${streakDays}-day streak. ${summary}`}
+      accessibilityLabel={`This week, ${percent}% of doses taken${streakDays > 0 ? `, ${streakDays}-day streak` : ""}. ${summary}`}
       accessibilityHint="Opens the adherence calendar"
     >
-      <GlassCard variant="glassLight" style={{ padding: 18, marginTop: 18 }}>
+      {/* Flat, not glass: it's a summary below the day's doses, not the
+          screen's focal point. */}
+      <View
+        style={{
+          padding: 20,
+          marginTop: 24,
+          backgroundColor: color.surface,
+          borderRadius: radius.card,
+          borderWidth: 1,
+          borderColor: color.hairline,
+        }}
+      >
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
           <View>
             <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
@@ -63,12 +72,14 @@ export function AdherenceStrip({
               <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.forest, lineHeight: 32, fontVariant: ["tabular-nums"] }}>
                 {percent}%
               </Text>
-              <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }}>on track</Text>
+              <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>of doses taken</Text>
             </View>
           </View>
-          <Pill tone="pale" leftIcon={<Icon name="Flame" size={14} color={color.teal} />}>
-            {streakDays}-day streak
-          </Pill>
+          {streakDays > 0 ? (
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.textSecondary, fontVariant: ["tabular-nums"] }}>
+              {streakDays === 1 ? "1-day streak" : `${streakDays}-day streak`}
+            </Text>
+          ) : null}
         </View>
         <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
           {weekLabels.map((d, i) => {
@@ -109,7 +120,7 @@ export function AdherenceStrip({
                     justifyContent: "center",
                   }}
                 >
-                  {s === "taken" ? <Icon name="Check" size={15} color="#fff" strokeWidth={2.6} /> : null}
+                  {s === "taken" ? <Icon name="Check" size={15} color={color.onAccent} strokeWidth={2.6} /> : null}
                   {s === "missed" ? <Icon name="X" size={13} color={color.gray} strokeWidth={2.2} /> : null}
                   {s === "today" ? (
                     <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color.teal }} />
@@ -119,7 +130,7 @@ export function AdherenceStrip({
             );
           })}
         </View>
-      </GlassCard>
+      </View>
     </Tappable>
   );
 }

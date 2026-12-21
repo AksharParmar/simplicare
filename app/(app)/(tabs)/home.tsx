@@ -42,14 +42,18 @@ import { usePressScale } from "../../../src/hooks/usePressScale";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { pressScale } from "../../../src/theme/motion";
 import { color, font, track } from "../../../src/theme/tokens";
-import { type BucketKey, bucketIcon, greetingFor, todayLabel } from "../../../src/utils/time";
+import { type BucketKey, bucketIcon } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 
 // First paint only: sections rise in, a beat apart. There are deliberately no
 // layout transitions on this list: when a med is deleted, springy layout
 // glides left sections and cards overlapping for a moment while they settled.
-const rise = (i: number) => FadeInDown.duration(380).delay(i * 70);
+// One short fade-and-rise for the whole content block on first paint; the
+// sections don't each fly in on their own.
+const rise = FadeInDown.duration(320).withInitialValues({ transform: [{ translateY: 8 }] });
+
+type DoseRow = Dose & { taken: boolean; takenAtISO?: string };
 
 // How far back the streak looks. Never further than the first med's creation.
 const STREAK_LOOKBACK_DAYS = 90;
@@ -99,7 +103,7 @@ export default function HomeScreen() {
   const store = useStore();
   const router = useRouter();
   const toast = useToast();
-  const [doses, setDoses] = useState<(Dose & { taken: boolean })[]>([]);
+  const [doses, setDoses] = useState<DoseRow[]>([]);
   const [medCount, setMedCount] = useState(0);
   // Set only when the first load fails (nothing to show yet). A failed
   // refresh keeps the last good data on screen.
@@ -144,16 +148,18 @@ export default function HomeScreen() {
       const weekStart = today.startOf("week");
       if (weekStart.isBefore(from)) from = weekStart;
       const window = await store.adherence.listForWindow(from.format("YYYY-MM-DD"), todayYMD);
-      // Per-dose taken state, keyed `${medId}@${time}` (matches Dose.key).
-      const takenSet = new Set(
+      // Per-dose taken state and when it was taken, keyed `${medId}@${time}`
+      // (matches Dose.key).
+      const takenAt = new Map<string, string | undefined>(
         window
           .filter((a) => a.taken && a.date === todayYMD)
-          .map((a) => `${a.medId}@${a.time ?? ""}`)
+          .map((a) => [`${a.medId}@${a.time ?? ""}`, a.takenAtISO])
       );
       // Only meds whose interval lands on today (daily meds always qualify).
-      const allDoses = expandDosesForDate(meds, today).map((d) => ({
+      const allDoses: DoseRow[] = expandDosesForDate(meds, today).map((d) => ({
         ...d,
-        taken: takenSet.has(d.key),
+        taken: takenAt.has(d.key),
+        takenAtISO: takenAt.get(d.key),
       }));
       setDoses(allDoses);
       setMedCount(meds.length);
@@ -209,8 +215,10 @@ export default function HomeScreen() {
   // other doses checked in the meantime), then saves it.
   const setTaken = async (dose: Dose, taken: boolean): Promise<boolean> => {
     if (!user) return false;
-    const apply = (value: boolean) =>
-      setDoses((prev) => prev.map((d) => (d.key === dose.key ? { ...d, taken: value } : d)));
+    const apply = (value: boolean) => {
+      const at = value ? new Date().toISOString() : undefined;
+      setDoses((prev) => prev.map((d) => (d.key === dose.key ? { ...d, taken: value, takenAtISO: at } : d)));
+    };
     apply(taken);
     try {
       await store.adherence.setTaken({
@@ -227,7 +235,7 @@ export default function HomeScreen() {
     }
   };
 
-  const onToggle = async (dose: Dose & { taken: boolean }) => {
+  const onToggle = async (dose: DoseRow) => {
     const nextTaken = !dose.taken;
     const ok = await setTaken(dose, nextTaken);
     // A stray tap on a medication app matters: every "taken" can be undone.
@@ -244,12 +252,14 @@ export default function HomeScreen() {
     return Math.round(((history.weekBefore.taken + totalTaken) / scheduled) * 100);
   }, [history.weekBefore, totalTaken, doses.length]);
 
+  const allDone = doses.length > 0 && !next;
+
   return (
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
           ref={scrollRef}
-          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 110 }}
+          contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 120 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
             <RefreshControl refreshing={refreshing} onRefresh={onPullRefresh} tintColor={color.teal} />
@@ -261,7 +271,7 @@ export default function HomeScreen() {
               justifyContent: "space-between",
               alignItems: "center",
               paddingTop: 4,
-              paddingBottom: 18,
+              paddingBottom: 20,
             }}
           >
             <Wordmark size={20} />
@@ -274,9 +284,9 @@ export default function HomeScreen() {
                 accessibilityRole="button"
                 accessibilityLabel="Your profile"
                 style={{
-                  width: 38,
-                  height: 38,
-                  borderRadius: 19,
+                  width: 40,
+                  height: 40,
+                  borderRadius: 20,
                   backgroundColor: color.pale,
                   alignItems: "center",
                   justifyContent: "center",
@@ -284,7 +294,7 @@ export default function HomeScreen() {
                 }}
               >
                 {photoUri ? (
-                  <Image source={{ uri: photoUri }} style={{ width: 38, height: 38 }} />
+                  <Image source={{ uri: photoUri }} style={{ width: 40, height: 40 }} />
                 ) : (
                   <Icon name="User" size={18} color={color.forest} />
                 )}
@@ -292,50 +302,56 @@ export default function HomeScreen() {
             </Animated.View>
           </View>
 
-          <Animated.View entering={rise(0)}>
-            <Text
-              style={{
-                fontFamily: font.serif,
-                fontSize: 56,
-                color: color.ink,
-                lineHeight: 60,
-                letterSpacing: -0.5,
-              }}
-            >
-              {greetingFor((user?.name ?? "").trim().split(/\s+/)[0] || null)}
-            </Text>
-            <Text
-              style={{
-                fontFamily: font.regular,
-                fontSize: 13,
-                color: color.gray,
-                marginTop: 8,
-              }}
-            >
-              {loaded && !loadError
-                ? `${todayLabel()} · ${totalTaken} of ${doses.length} taken`
-                : todayLabel()}
-            </Text>
-          </Animated.View>
+          {/* The title names the day: this screen is "today", not a greeting. */}
+          <Text
+            accessibilityRole="header"
+            maxFontSizeMultiplier={1.4}
+            style={{
+              fontFamily: font.serif,
+              fontSize: 38,
+              lineHeight: 42,
+              letterSpacing: track(38),
+              color: color.ink,
+            }}
+          >
+            {todayTitle()}
+          </Text>
+          <Text
+            style={{
+              fontFamily: font.regular,
+              fontSize: 15,
+              color: color.textSecondary,
+              marginTop: 4,
+              fontVariant: ["tabular-nums"],
+            }}
+          >
+            {!loaded || loadError || doses.length === 0
+              ? " "
+              : allDone
+                ? `All ${doses.length} doses taken`
+                : `${totalTaken} of ${doses.length} doses taken`}
+          </Text>
 
           {/* Nothing below renders until the first load lands, so the empty
-              state can't flash on launch and the sections rise in together. */}
-          {!loaded || loadError ? null : (
-            <>
-              {doses.length > 0 || streak > 0 ? (
-                <Animated.View entering={rise(1)}>
-                  <AdherenceStrip
-                    percent={percent}
-                    streakDays={streak}
-                    weekStates={weekStates}
-                    todayIdx={history.todayIdx}
-                    onPress={() => router.push("/(app)/calendar" as never)}
-                  />
-                </Animated.View>
-              ) : null}
-
-              {/* Swaps fade in without an exit animation: an exiting card
-                  lingers as a ghost over whatever reflows into its place. */}
+              state can't flash on launch. */}
+          {!loaded ? null : loadError ? (
+            <Animated.View entering={rise}>
+              <LoadError title="Couldn't load today's doses" onRetry={onPullRefresh} retrying={refreshing} />
+            </Animated.View>
+          ) : doses.length === 0 ? (
+            <Animated.View entering={rise}>
+              <EmptyState
+                hasMeds={medCount > 0}
+                onAdd={() => router.push("/quick-add" as never)}
+                onScan={() => router.push("/(app)/scan" as never)}
+                onOpenMeds={() => router.push("/(app)/medications" as never)}
+              />
+            </Animated.View>
+          ) : (
+            <Animated.View entering={rise}>
+              {/* The one rich element on the screen. Swaps fade in without an
+                  exit animation: an exiting card lingers as a ghost over
+                  whatever reflows into its place. */}
               {next ? (
                 <Animated.View key={next.key} entering={FadeIn.duration(260)}>
                   <NextDoseCard
@@ -348,61 +364,67 @@ export default function HomeScreen() {
                     onTake={() => onToggle(next)}
                   />
                 </Animated.View>
-              ) : doses.length > 0 ? (
-                <Animated.View key="all-done" entering={FadeInDown.duration(320)}>
-                  <AllDoneCard count={doses.length} />
+              ) : (
+                <Animated.View key="all-done" entering={FadeIn.duration(260)}>
+                  <AllDoneCard count={doses.length} lastTakenISO={lastTakenISO(doses)} />
                 </Animated.View>
-              ) : null}
-            </>
-          )}
+              )}
 
-          {!loaded ? null : loadError ? (
-            <Animated.View entering={rise(1)}>
-              <LoadError title="Couldn't load today's doses" onRetry={onPullRefresh} retrying={refreshing} />
-            </Animated.View>
-          ) : doses.length === 0 ? (
-            <Animated.View entering={rise(1)}>
-              <EmptyState
-                hasMeds={medCount > 0}
-                onAdd={() => router.push("/quick-add" as never)}
-                onScan={() => router.push("/(app)/scan" as never)}
-                onOpenMeds={() => router.push("/(app)/medications" as never)}
+              {GROUPS.map((g) => {
+                const items = doses.filter((d) => d.group === g);
+                if (!items.length) return null;
+                return (
+                  <View key={g}>
+                    <SectionLabel
+                      leftIcon={<Icon name={bucketIcon(g)} size={14} color={color.gray} strokeWidth={1.75} />}
+                      style={{ paddingTop: 24 }}
+                    >
+                      {g}
+                    </SectionLabel>
+                    <View style={[styles.card, { paddingHorizontal: 16 }]}>
+                      {items.map((d, i) => (
+                        <MedRow
+                          key={d.key}
+                          name={d.med.name}
+                          timeLabel={d.timeLabel}
+                          dose={d.med.dose}
+                          taken={d.taken}
+                          takenAtISO={d.takenAtISO}
+                          late={!d.taken && d.timeHHmm < nowHHmm}
+                          first={i === 0}
+                          onToggle={() => onToggle(d)}
+                          onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
+                        />
+                      ))}
+                    </View>
+                  </View>
+                );
+              })}
+
+              <AdherenceStrip
+                percent={percent}
+                streakDays={streak}
+                weekStates={weekStates}
+                todayIdx={history.todayIdx}
+                onPress={() => router.push("/(app)/calendar" as never)}
               />
             </Animated.View>
-          ) : (
-            GROUPS.map((g, gi) => {
-              const items = doses.filter((d) => d.group === g);
-              if (!items.length) return null;
-              return (
-                <Animated.View key={g} entering={rise(gi + 2)}>
-                  <SectionLabel
-                    leftIcon={<Icon name={bucketIcon(g)} size={13} color={color.gray} strokeWidth={1.8} />}
-                    style={{ paddingTop: 20 }}
-                  >
-                    {g}
-                  </SectionLabel>
-                  <View style={[styles.card, { paddingHorizontal: 16 }]}>
-                    {items.map((d, i) => (
-                      <MedRow
-                        key={d.key}
-                        name={d.med.name}
-                        timeLabel={d.timeLabel}
-                        dose={d.med.dose}
-                        taken={d.taken}
-                        late={!d.taken && d.timeHHmm < nowHHmm}
-                        first={i === 0}
-                        onToggle={() => onToggle(d)}
-                        onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
-                      />
-                    ))}
-                  </View>
-                </Animated.View>
-              );
-            })
           )}
         </ScrollView>
       </SafeAreaView>
     </LightBackground>
+  );
+}
+
+// "Sunday, December 20"
+function todayTitle(): string {
+  return dayjs().format("dddd, MMMM D");
+}
+
+function lastTakenISO(doses: DoseRow[]): string | undefined {
+  return doses.reduce<string | undefined>(
+    (latest, d) => (d.takenAtISO && (!latest || d.takenAtISO > latest) ? d.takenAtISO : latest),
+    undefined
   );
 }
 

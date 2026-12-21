@@ -1,3 +1,4 @@
+import dayjs from "dayjs";
 import { useEffect, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -5,11 +6,9 @@ import { usePressScale } from "../../hooks/usePressScale";
 import { pressScale } from "../../theme/motion";
 import { color, font, track } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
-import { Check } from "../primitives/Check";
+import { Button } from "../primitives/Button";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
-import { SectionLabel } from "../primitives/SectionLabel";
-import { Tappable } from "../primitives/Tappable";
 
 type Props = {
   name: string;
@@ -39,20 +38,10 @@ export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpe
   const timeColor = overdue ? color.danger : color.accent;
   const lateNote = moreOverdue > 0 ? `${moreOverdue} more overdue` : null;
   return (
-    <Animated.View style={[{ marginTop: 20 }, press.style]}>
-      <GlassCard
-        variant="glassLight"
-        style={{
-          paddingVertical: 16,
-          paddingLeft: 20,
-          paddingRight: 16,
-          flexDirection: "row",
-          alignItems: "center",
-          gap: 12,
-        }}
-      >
-        {/* Body and Take are siblings, not nested: VoiceOver can't reach a
-            button inside another accessible element. */}
+    <Animated.View style={press.style}>
+      <GlassCard variant="glassLight" style={{ padding: 20, gap: 16 }}>
+        {/* Body and the button are siblings, not nested: VoiceOver can't
+            reach a button inside another accessible element. */}
         <Pressable
           onPress={onOpen}
           onPressIn={press.onPressIn}
@@ -63,56 +52,52 @@ export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpe
             lateNote ? `. ${lateNote}` : ""
           }`}
           accessibilityHint={onOpen ? "Opens medication details" : undefined}
-          style={{ flex: 1 }}
         >
-          <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>Next dose</SectionLabel>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.gray }}>Next dose</Text>
+            <View style={{ flex: 1 }} />
+            <Icon name="Clock" size={14} color={timeColor} strokeWidth={1.75} />
+            <Text style={{ fontFamily: font.medium, fontSize: 15, color: timeColor, fontVariant: ["tabular-nums"] }}>
+              {time}
+              {overdue ? " · overdue" : ""}
+            </Text>
+          </View>
           <Text
+            maxFontSizeMultiplier={1.4}
             style={{
               fontFamily: font.serif,
-              fontSize: 22,
-              letterSpacing: track(22),
+              fontSize: 30,
+              lineHeight: 34,
+              letterSpacing: track(30),
               color: color.forest,
-              marginTop: 4,
+              marginTop: 8,
             }}
             numberOfLines={2}
           >
             {name}
           </Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, marginTop: 4 }}>
-            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }}>
-              {dose}
-            </Text>
-            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>·</Text>
-            <Icon name="Clock" size={13} color={timeColor} strokeWidth={1.8} />
-            <Text style={{ fontFamily: font.medium, fontSize: 13, color: timeColor, fontVariant: ["tabular-nums"] }}>
-              {time}
-            </Text>
-            {overdue ? (
-              <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}>overdue</Text>
-            ) : null}
-          </View>
+          <Text style={{ fontFamily: font.regular, fontSize: 15, color: color.textSecondary, marginTop: 4 }}>
+            {dose}
+          </Text>
           {lateNote ? (
-            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger, marginTop: 4 }}>
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger, marginTop: 8 }}>
               {lateNote}
             </Text>
           ) : null}
         </Pressable>
         {onTake ? (
-          <Tappable
-            scaleTo={pressScale.icon}
+          <Button
+            haptic={null}
             onPress={() => {
+              // The tail of the tap that took the previous dose.
               if (Date.now() < armedAt.current) return;
               haptic.success();
               onTake();
             }}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`Mark ${name} taken`}
-            style={{ alignItems: "center", justifyContent: "center", gap: 4, minWidth: 48, minHeight: 48 }}
+            leftIcon={<Icon name="Check" size={18} color={color.onAccent} strokeWidth={2.4} />}
           >
-            <Check done={false} size={40} />
-            <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.accent }}>Take</Text>
-          </Tappable>
+            Mark taken
+          </Button>
         ) : null}
       </GlassCard>
     </Animated.View>
@@ -120,37 +105,31 @@ export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpe
 }
 
 // Shown in place of the next-dose card once every dose today is taken.
-export function AllDoneCard({ count }: { count: number }) {
+export function AllDoneCard({ count, lastTakenISO }: { count: number; lastTakenISO?: string }) {
   return (
     <GlassCard
       variant="glassLight"
-      style={{
-        padding: 18,
-        paddingHorizontal: 20,
-        marginTop: 20,
-        flexDirection: "row",
-        alignItems: "center",
-        gap: 14,
-      }}
+      style={{ padding: 20, flexDirection: "row", alignItems: "center", gap: 16 }}
     >
       <View
         style={{
-          width: 40,
-          height: 40,
-          borderRadius: 20,
+          width: 44,
+          height: 44,
+          borderRadius: 22,
           backgroundColor: color.teal,
           alignItems: "center",
           justifyContent: "center",
         }}
       >
-        <Icon name="Check" size={22} color="#fff" strokeWidth={2.6} />
+        <Icon name="Check" size={22} color={color.onAccent} strokeWidth={2.6} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: font.serif, fontSize: 22, letterSpacing: track(22), color: color.forest }}>
+        <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: color.forest }}>
           All done for today
         </Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 2 }}>
-          {count === 1 ? "Your dose is" : `All ${count} doses are`} checked off. Nice work.
+        <Text style={{ fontFamily: font.regular, fontSize: 15, color: color.textSecondary, marginTop: 4 }}>
+          {count === 1 ? "1 dose taken" : `${count} doses taken`}
+          {lastTakenISO ? `, the last at ${dayjs(lastTakenISO).format("h:mm A")}` : ""}
         </Text>
       </View>
     </GlassCard>
