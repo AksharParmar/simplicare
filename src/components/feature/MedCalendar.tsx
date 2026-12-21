@@ -1,7 +1,8 @@
 import dayjs, { type Dayjs } from "dayjs";
 import { type ReactNode, useState } from "react";
 import { Pressable, Text, View } from "react-native";
-import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimated";
+import type { PanGestureConfig } from "react-native-gesture-handler";
+import Animated, { FadeIn, FadeInDown, FadeInLeft, FadeInRight, FadeInUp } from "react-native-reanimated";
 import { type Dose, type Medication, expandDosesForDate } from "../../../lib/api/medications";
 import type { CalendarRange, CalendarStyle } from "../../utils/profile-prefs";
 import { usePressScale } from "../../hooks/usePressScale";
@@ -28,6 +29,9 @@ type Props = {
   onChangeAnchor: (next: Dayjs) => void;
   onChangeRange: (next: CalendarRange) => void;
   onOpenMed: (id: string) => void;
+  // The screen scroll view's gesture. While a finger is on the month grid the
+  // scroll waits, so an up/down swipe there changes the month instead.
+  scrollGesture?: PanGestureConfig["block"];
 };
 
 type DosesForDate = (d: Dayjs) => Dose[];
@@ -391,13 +395,15 @@ export function MedCalendar({
   onChangeAnchor,
   onChangeRange,
   onOpenMed,
+  scrollGesture,
 }: Props) {
   const dosesForDate: DosesForDate = (d) => expandDosesForDate(meds, d);
   const weekStart = anchor.startOf("week");
-  // Direction of the last prev/next step, so the new page slides in from
-  // that side. Picking a day inside the month grid keeps the same page key,
-  // so it doesn't slide.
+  // Direction and axis of the last prev/next step, so the new page slides in
+  // from that side. Picking a day inside the month grid keeps the same page
+  // key, so it doesn't slide.
   const [dir, setDir] = useState<1 | -1>(1);
+  const [vertical, setVertical] = useState(false);
   const pageKey = `${range}:${
     range === "month"
       ? anchor.format("YYYY-MM")
@@ -405,16 +411,20 @@ export function MedCalendar({
         ? weekStart.format("YYYY-MM-DD")
         : anchor.format("YYYY-MM-DD")
   }`;
-  const go = (by: 1 | -1) => {
+  const go = (by: 1 | -1, fromVerticalSwipe = false) => {
     setDir(by);
+    setVertical(fromVerticalSwipe);
     onChangeAnchor(step(range, anchor, by));
   };
+  const enter = vertical ? (dir > 0 ? FadeInDown : FadeInUp) : dir > 0 ? FadeInRight : FadeInLeft;
 
   let body: ReactNode;
   if (range === "month") {
     body = (
       <View style={{ gap: 16 }}>
-        <MonthGrid dosesForDate={dosesForDate} anchor={anchor} onSelectDay={onChangeAnchor} />
+        <SwipePager axis="y" block={scrollGesture} onPage={(by) => go(by, true)}>
+          <MonthGrid dosesForDate={dosesForDate} anchor={anchor} onSelectDay={onChangeAnchor} />
+        </SwipePager>
         <View>
           <SectionLabel style={{ paddingTop: 0 }}>{anchor.format("ddd, MMM D")}</SectionLabel>
           {style === "agenda" ? (
@@ -464,8 +474,8 @@ export function MedCalendar({
       </View>
 
       <GlassCard variant="glassLight" style={{ padding: 16 }}>
-        <SwipePager onPage={go}>
-          <Animated.View key={pageKey} entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}>
+        <SwipePager onPage={(by) => go(by)}>
+          <Animated.View key={pageKey} entering={enter.duration(240)}>
             {body}
           </Animated.View>
         </SwipePager>

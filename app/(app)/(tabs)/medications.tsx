@@ -5,12 +5,12 @@ import { useCallback, useRef, useState } from "react";
 import {
   Pressable,
   RefreshControl,
-  ScrollView,
   type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import { type PanGestureConfig, ScrollView } from "react-native-gesture-handler";
 import ReanimatedSwipeable from "react-native-gesture-handler/ReanimatedSwipeable";
 import Animated, {
   Extrapolation,
@@ -158,6 +158,10 @@ export default function MedicationsScreen() {
   const toast = useToast();
   const [tab, setTab] = useState<"list" | "calendar">("list");
   const scrollRef = useRef<ScrollViewInstance>(null);
+  // The scroll view's native gesture, handed to the calendar so up/down swipes
+  // on the month grid change the month instead of scrolling the page. The
+  // wrapper only reports it when its handler changes.
+  const [scrollGesture, setScrollGesture] = useState<PanGestureConfig["block"]>();
   useScrollToTop(scrollRef);
   const addPress = usePressScale(pressScale.icon);
 
@@ -217,6 +221,7 @@ export default function MedicationsScreen() {
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
           ref={scrollRef}
+          onGestureUpdate_CAN_CAUSE_INFINITE_RERENDER={setScrollGesture}
           contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 120 }}
           showsVerticalScrollIndicator={false}
           refreshControl={
@@ -317,6 +322,7 @@ export default function MedicationsScreen() {
                 onChangeAnchor={setAnchor}
                 onChangeRange={onChangeRange}
                 onOpenMed={(id) => router.push(`/(app)/medication/${id}` as never)}
+                scrollGesture={scrollGesture}
               />
               <Text style={styles.swipeHint}>
                 Calendar style ({calStyle}) can be changed in You → Calendar view.
