@@ -1,3 +1,5 @@
+![Simplicare: point the camera at a prescription label and the app fills in the medication name, dose, frequency and time](assets/readme-banner.png)
+
 # SimpliCare
 
 **Your health, simplified.** — a calm, private medication reminder & tracking
