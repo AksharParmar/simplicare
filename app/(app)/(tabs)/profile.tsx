@@ -1,35 +1,37 @@
 // 'You' tab: profile, settings menu, app-icon picker, sign out.
-import { useFocusEffect, useRouter } from "expo-router";
-import { useCallback, useEffect, useState } from "react";
+import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   Text,
   View,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useAuth } from "../../lib/auth-context";
-import { isRemindersEnabled } from "../../lib/notifications";
-import { AppIconPicker } from "../../src/components/feature/AppIconPicker";
-import { AvatarPicker } from "../../src/components/feature/AvatarPicker";
-import { SettingRow, SettingsGroup } from "../../src/components/feature/SettingsGroup";
-import { LightBackground } from "../../src/components/layout/LightBackground";
-import { Button } from "../../src/components/primitives/Button";
-import { Field } from "../../src/components/primitives/Field";
-import { GlassCard } from "../../src/components/primitives/GlassCard";
-import { Icon } from "../../src/components/primitives/Icon";
-import { Pill } from "../../src/components/primitives/Pill";
-import { useProfilePhoto } from "../../src/hooks/useProfilePhoto";
-import { color, font } from "../../src/theme/tokens";
+import { useAuth } from "../../../lib/auth-context";
+import { isRemindersEnabled } from "../../../lib/notifications";
+import { useToast } from "../../../src/components/feature/Toast";
+import { AppIconPicker } from "../../../src/components/feature/AppIconPicker";
+import { AvatarPicker } from "../../../src/components/feature/AvatarPicker";
+import { SettingRow, SettingsGroup } from "../../../src/components/feature/SettingsGroup";
+import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { Button } from "../../../src/components/primitives/Button";
+import { Field } from "../../../src/components/primitives/Field";
+import { GlassCard } from "../../../src/components/primitives/GlassCard";
+import { Icon } from "../../../src/components/primitives/Icon";
+import { Pill } from "../../../src/components/primitives/Pill";
+import { Wordmark } from "../../../src/components/primitives/Wordmark";
+import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
+import { color, font, track } from "../../../src/theme/tokens";
 import {
   ICON_CHANGE_DEFERRED,
   resetAppIcon,
   setAlternateAppIcon,
-} from "../../src/utils/app-icon";
+} from "../../../src/utils/app-icon";
 import {
   type AddAction,
   ADD_ACTION_LABELS,
@@ -38,16 +40,19 @@ import {
   CALENDAR_STYLE_LABELS,
   CALENDAR_STYLES,
   type CalendarStyle,
-  DEFAULT_ADD_ACTION,
   DEFAULT_CALENDAR_STYLE,
   DEFAULT_ICON,
-  getAddAction,
+  defaultAddAction,
   getAppIcon,
   getCalendarStyle,
+  getSavedAddAction,
+  peekSavedAddAction,
   setAddAction as savePrefAddAction,
   setAppIcon as savePrefIcon,
   setCalendarStyle as savePrefCalendarStyle,
-} from "../../src/utils/profile-prefs";
+} from "../../../src/utils/profile-prefs";
+import { Tappable } from "../../../src/components/primitives/Tappable";
+import { pressScale } from "../../../src/theme/motion";
 
 export default function ProfileScreen() {
   const { user, isLocal, refreshUser, signOut, updateLocalName } = useAuth();
@@ -57,11 +62,16 @@ export default function ProfileScreen() {
   const [editingName, setEditingName] = useState(false);
   const [savingName, setSavingName] = useState(false);
   const [iconKey, setIconKey] = useState<AppIconKey>(DEFAULT_ICON);
-  const [addAction, setAddAction] = useState<AddAction>(DEFAULT_ADD_ACTION);
+  // Null until chosen: guests then default to Manual (they can't scan).
+  const [savedAddAction, setSavedAddAction] = useState<AddAction | null>(peekSavedAddAction);
+  const addAction = savedAddAction ?? defaultAddAction(isLocal);
   const [calStyle, setCalStyle] = useState<CalendarStyle>(DEFAULT_CALENDAR_STYLE);
   const { uri: photoUri, save: savePhoto, saving: savingPhoto } = useProfilePhoto();
   const [remindersOn, setRemindersOn] = useState(true);
-  const [status, setStatus] = useState<{ kind: "info" | "error"; msg: string } | null>(null);
+  const toast = useToast();
+  // Re-tapping the You tab scrolls back to the top, like Home and Meds.
+  const scrollRef = useRef<ScrollViewInstance>(null);
+  useScrollToTop(scrollRef);
 
   useEffect(() => {
     setDisplayName(user?.name ?? "");
@@ -71,7 +81,7 @@ export default function ProfileScreen() {
     getAppIcon().then((key) => {
       setIconKey(key);
       // Android activity-alias switches can be undone by a reinstall (e.g.
-      // dev builds) — re-queue the saved choice so the launcher converges.
+      // dev builds); re-queue the saved choice so the launcher converges.
       // The swap is applied on background and skipped when already in sync.
       if (Platform.OS === "android") {
         (key === DEFAULT_ICON ? resetAppIcon() : setAlternateAppIcon(APP_ICON_ALIAS[key])).catch(
@@ -79,7 +89,7 @@ export default function ProfileScreen() {
         );
       }
     });
-    getAddAction().then(setAddAction);
+    getSavedAddAction().then(setSavedAddAction);
     getCalendarStyle().then(setCalStyle);
   }, []);
 
@@ -88,11 +98,6 @@ export default function ProfileScreen() {
       isRemindersEnabled().then(setRemindersOn);
     }, [])
   );
-
-  const toast = (kind: "info" | "error", msg: string) => {
-    setStatus({ kind, msg });
-    setTimeout(() => setStatus(null), 2200);
-  };
 
   const onChangePhoto = async (next: string | null) => {
     try {
@@ -103,11 +108,11 @@ export default function ProfileScreen() {
   };
 
   // Persist the choice, then swap the real launcher icon (alternate icon on
-  // iOS; activity-alias on Android, deferred until the app is backgrounded —
+  // iOS; activity-alias on Android, deferred until the app is backgrounded,
   // see app-icon.ts). Selecting the platform default resets to the manifest
   // icon rather than enabling an alias.
   const onChangeIcon = async (key: AppIconKey) => {
-    await savePrefIcon(key);
+    const previous = iconKey;
     setIconKey(key);
     try {
       if (key === DEFAULT_ICON) {
@@ -115,14 +120,17 @@ export default function ProfileScreen() {
       } else {
         await setAlternateAppIcon(APP_ICON_ALIAS[key]);
       }
+      // Only remember the choice once the launcher actually accepted it.
+      await savePrefIcon(key);
     } catch {
+      setIconKey(previous);
       toast("error", "Couldn't change the launcher icon on this build.");
     }
   };
 
   const onToggleAddAction = async () => {
     const next: AddAction = addAction === "manual" ? "scan" : "manual";
-    setAddAction(next);
+    setSavedAddAction(next);
     await savePrefAddAction(next);
   };
 
@@ -144,7 +152,7 @@ export default function ProfileScreen() {
       if (isLocal) {
         await updateLocalName(displayName.trim());
       } else {
-        const { account } = await import("../../lib/appwrite");
+        const { account } = await import("../../../lib/appwrite");
         await account.updateName(displayName.trim());
         await refreshUser();
       }
@@ -191,20 +199,19 @@ export default function ProfileScreen() {
           behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           <ScrollView
+            ref={scrollRef}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 130 }}
             showsVerticalScrollIndicator={false}
           >
-            {/* Back chevron — leads to home */}
-            <View style={{ flexDirection: "row", alignItems: "center", paddingTop: 4, paddingBottom: 12 }}>
-              <Pressable onPress={() => router.back()} hitSlop={8} style={{ marginLeft: -6 }}>
-                <Icon name="ChevronLeft" size={26} color={color.ink} />
-              </Pressable>
+            {/* A tab root, so no back chevron: the wordmark row the other tabs use. */}
+            <View style={{ flexDirection: "row", alignItems: "center", minHeight: 38, paddingTop: 4, paddingBottom: 12 }}>
+              <Wordmark size={20} />
             </View>
 
             {/* Avatar + name + email */}
             <View style={{ alignItems: "center", marginTop: 12, gap: 12 }}>
-              <AvatarPicker uri={photoUri} onChange={onChangePhoto} size={96} />
+              <AvatarPicker uri={photoUri} onChange={onChangePhoto} size={96} saving={savingPhoto} />
               {editingName ? (
                 <View style={{ width: "100%", maxWidth: 320, gap: 10 }}>
                   <Field
@@ -231,11 +238,18 @@ export default function ProfileScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable onPress={() => setEditingName(true)} hitSlop={10}>
-                  <Text style={{ fontFamily: font.serif, fontSize: 32, color: color.ink, textAlign: "center" }}>
-                    {user?.name?.trim() || "Welcome"}
+                <Tappable
+                  dim
+                  scaleTo={1}
+                  onPress={() => setEditingName(true)}
+                  hitSlop={10}
+                  accessibilityRole="button"
+                  accessibilityHint="Edit your name"
+                >
+                  <Text style={{ fontFamily: font.serif, fontSize: 32, letterSpacing: track(32), color: color.ink, textAlign: "center" }}>
+                    {user?.name?.trim() || "Add your name"}
                   </Text>
-                </Pressable>
+                </Tappable>
               )}
               {isLocal ? (
                 <Pill tone="pale" leftIcon={<Icon name="Shield" size={12} color={color.forest} />}>
@@ -250,7 +264,7 @@ export default function ProfileScreen() {
 
             {/* Local: Sync to cloud CTA */}
             {isLocal ? (
-              <Pressable onPress={onSyncToCloud}>
+              <Tappable scaleTo={pressScale.card} onPress={onSyncToCloud}>
                 <GlassCard
                   variant="glassLight"
                   style={{
@@ -266,12 +280,12 @@ export default function ProfileScreen() {
                       width: 44,
                       height: 44,
                       borderRadius: 14,
-                      backgroundColor: color.teal,
+                      backgroundColor: color.accent,
                       alignItems: "center",
                       justifyContent: "center",
                     }}
                   >
-                    <Icon name="Sparkles" size={20} color="#fff" />
+                    <Icon name="Cloud" size={20} color={color.onAccent} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontFamily: font.medium, fontSize: 15, color: color.ink }}>
@@ -285,12 +299,12 @@ export default function ProfileScreen() {
                         marginTop: 2,
                       }}
                     >
-                      Back up your data and use across devices.
+                      Back up your meds and use them on other devices
                     </Text>
                   </View>
                   <Icon name="ChevronRight" size={20} color={color.gray} />
                 </GlassCard>
-              </Pressable>
+              </Tappable>
             ) : null}
 
             {/* CARE */}
@@ -313,8 +327,8 @@ export default function ProfileScreen() {
                 onPress={() => router.push("/(app)/stats" as never)}
               />
               <SettingRow
-                icon="Sparkles"
-                label="SimpliCare AI"
+                icon="MessageSquare"
+                label="Assistant"
                 onPress={() => router.push("/(app)/ai-chat" as never)}
               />
               <SettingRow
@@ -358,23 +372,15 @@ export default function ProfileScreen() {
                 icon="Shield"
                 label="Privacy policy"
                 onPress={() => router.push("/(app)/privacy" as never)}
+              />
+              <SettingRow
+                icon="Info"
+                label="Terms of service"
+                onPress={() => router.push("/(app)/terms" as never)}
                 isLast
               />
             </SettingsGroup>
 
-            {status ? (
-              <Text
-                style={{
-                  fontFamily: font.regular,
-                  fontSize: 13,
-                  color: status.kind === "error" ? color.danger : color.teal,
-                  marginTop: 16,
-                  textAlign: "center",
-                }}
-              >
-                {status.msg}
-              </Text>
-            ) : null}
 
             <Button variant="ghost" onPress={onSignOut} style={{ marginTop: 28 }}>
               Sign out
@@ -391,9 +397,7 @@ function SectionHeader({ children }: { children: string }) {
     <Text
       style={{
         fontFamily: font.medium,
-        fontSize: 11,
-        letterSpacing: 1,
-        textTransform: "uppercase",
+        fontSize: 13,
         color: color.gray,
         marginTop: 26,
         marginBottom: 10,

@@ -7,9 +7,12 @@ import { useAuth } from "../../lib/auth-context";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
-import { Field } from "../../src/components/primitives/Field";
+import { Field, FormError } from "../../src/components/primitives/Field";
 import { Icon } from "../../src/components/primitives/Icon";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
+
+// Basic RFC-ish email shape check: catches typos/junk without being strict.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function ForgotPasswordScreen() {
   const router = useRouter();
@@ -20,9 +23,13 @@ export default function ForgotPasswordScreen() {
   const [sent, setSent] = useState(false);
 
   const onSubmit = async () => {
+    if (submitting) return;
     setError(null);
     if (!email.trim()) return setError("Enter your email.");
+    if (!EMAIL_RE.test(email.trim())) return setError("Please enter a valid email address.");
     setSubmitting(true);
+    // Backend failures come back already mapped to a friendly message
+    // (authErrorMessage); the raw one is only logged in development.
     const err = await requestPasswordReset(email);
     setSubmitting(false);
     if (err) setError(err);
@@ -38,18 +45,19 @@ export default function ForgotPasswordScreen() {
         >
           <ScrollView
             keyboardShouldPersistTaps="handled"
+            keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
             contentContainerStyle={{ paddingHorizontal: 26, paddingTop: 24, paddingBottom: 40 }}
           >
             <NavHeader light onBack={() => router.back()} />
 
             {!sent ? (
               <>
-                <Text style={{ fontFamily: font.serif, fontSize: 38, color: "#fff", marginTop: 10 }}>
-                  Reset password.
+                <Text style={{ fontFamily: font.serif, fontSize: 38, letterSpacing: track(38), color: "#fff", marginTop: 10 }}>
+                  Reset your password
                 </Text>
                 <Text
                   style={{
-                    fontFamily: font.light,
+                    fontFamily: font.regular,
                     fontSize: 16,
                     color: color.whiteAlpha.a70,
                     marginTop: 10,
@@ -62,17 +70,18 @@ export default function ForgotPasswordScreen() {
                     glass
                     label="Email address"
                     value={email}
-                    onChangeText={setEmail}
+                    onChangeText={(v) => {
+                      setEmail(v);
+                      setError(null);
+                    }}
                     placeholder="you@example.com"
                     keyboardType="email-address"
                     textContentType="emailAddress"
                     autoComplete="email"
+                    returnKeyType="send"
+                    onSubmitEditing={onSubmit}
                   />
-                  {error ? (
-                    <Text style={{ fontFamily: font.regular, fontSize: 13, color: "#FFC1B5" }}>
-                      {error}
-                    </Text>
-                  ) : null}
+                  <FormError glass message={error} />
                   <Button onPress={onSubmit} loading={submitting}>
                     Send reset link
                   </Button>
@@ -92,17 +101,18 @@ export default function ForgotPasswordScreen() {
                 >
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
-                  Check your inbox.
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
+                  Check your inbox
                 </Text>
                 <Text
                   style={{
-                    fontFamily: font.light,
+                    fontFamily: font.regular,
                     fontSize: 16,
                     color: color.whiteAlpha.a72,
                   }}
                 >
-                  We sent a reset link to your email. It may take a minute to arrive.
+                  If {email.trim() || "that email"} has a SimpliCare account, a reset link is on its way. It
+                  may take a minute to arrive.
                 </Text>
                 <View style={{ height: 8 }} />
                 <Button variant="glass" onPress={() => router.replace("/(auth)/sign-in" as never)}>

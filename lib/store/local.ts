@@ -5,7 +5,7 @@ const KEY_MEDS = "meds:local";
 const KEY_ADHERENCE = "adherence:local";
 
 // Inner key is `${medId}|${time}` for per-dose records. Legacy keys without a
-// "|" are plain medId (whole-day records) and still parse — time comes back undefined.
+// "|" are plain medId (whole-day records) and still parse; time comes back undefined.
 type AdherenceMap = Record<string, Record<string, { taken: boolean; takenAtISO?: string }>>;
 
 function adhKey(medId: string, time?: string): string {

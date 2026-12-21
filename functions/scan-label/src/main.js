@@ -6,7 +6,7 @@
 // Response body (JSON): {
 //   name, dosage, frequency ("once"|"twice"|"thrice"|"custom"|null),
 //   customFrequency, timeHHmm ("HH:mm" 24h), note
-// }  — every field may be null.
+// }. Every field may be null.
 //
 // Env vars required: ANTHROPIC_API_KEY
 
@@ -191,7 +191,7 @@ export default async ({ req, res, log, error }) => {
     const used = (data?.usage?.input_tokens ?? 0) + (data?.usage?.output_tokens ?? 0);
     if (gate.commitTokens) await gate.commitTokens(used);
     const parsed = coerce(extractJson(text));
-    // Don't log label contents (medication names are health data) — only
+    // Don't log label contents (medication names are health data), only
     // which fields came back.
     const found = Object.keys(parsed).filter((k) => parsed[k] !== null);
     log(`scan ok: fields=[${found.join(",")}] tokens=${used}`);

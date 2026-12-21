@@ -1,13 +1,27 @@
-// Help & support: contact, privacy link, medical disclaimer.
+// Help & support: contact, privacy / terms links, medical disclaimer.
 import { useRouter } from "expo-router";
-import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Icon, type IconName } from "../../src/components/primitives/Icon";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 type Item = { icon: IconName; label: string; sub: string; onPress?: () => void };
+
+const SUPPORT_EMAIL = "support@simplicare.com";
+
+// Open a new mail draft; with no mail app set up, show the address instead of
+// silently doing nothing. openURL rejects when nothing can handle the link.
+// (canOpenURL isn't used: on iOS it reports false for `mailto` unless the
+// scheme is declared in LSApplicationQueriesSchemes, even when Mail exists.)
+async function contactSupport() {
+  try {
+    await Linking.openURL(`mailto:${SUPPORT_EMAIL}`);
+  } catch {
+    Alert.alert("Email support", `No mail app is set up on this device. Write to us at ${SUPPORT_EMAIL}.`);
+  }
+}
 
 export default function HelpSupportScreen() {
   const router = useRouter();
@@ -16,8 +30,8 @@ export default function HelpSupportScreen() {
     {
       icon: "Mail",
       label: "Contact support",
-      sub: "support@simplicare.com",
-      onPress: () => Linking.openURL("mailto:support@simplicare.com").catch(() => {}),
+      sub: SUPPORT_EMAIL,
+      onPress: contactSupport,
     },
     {
       icon: "Shield",
@@ -27,19 +41,25 @@ export default function HelpSupportScreen() {
     },
     {
       icon: "Info",
+      label: "Terms of service",
+      sub: "The rules for using SimpliCare",
+      onPress: () => router.push("/(app)/terms" as never),
+    },
+    {
+      icon: "Info",
       label: "Medical disclaimer",
-      sub: "Informational only — not medical advice. Consult your provider.",
+      sub: "Informational only, not medical advice. Consult your provider.",
     },
   ];
 
   return (
     <LightBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 130 }}>
+        <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 56 }}>
           <NavHeader title="Help & support" onBack={() => router.back()} />
 
-          <Text style={{ fontFamily: font.serif, fontSize: 30, color: color.ink, marginTop: 8 }}>
-            We&apos;re here to help.
+          <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: color.ink, marginTop: 8 }}>
+            We&apos;re here to help
           </Text>
 
           <View style={[styles.card, { marginTop: 18 }]}>
@@ -48,6 +68,7 @@ export default function HelpSupportScreen() {
                 key={it.label}
                 onPress={it.onPress}
                 disabled={!it.onPress}
+                accessibilityRole={it.onPress ? "button" : undefined}
                 style={({ pressed }) => [
                   styles.row,
                   i !== items.length - 1 && styles.rowDivider,

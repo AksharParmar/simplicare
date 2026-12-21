@@ -8,7 +8,10 @@ scanning.
 
 > Product/marketing brief: [`LANDING_CONTEXT.md`](LANDING_CONTEXT.md) ·
 > Privacy policy: [`privacy-policy.md`](privacy-policy.md) (hostable copy) &
-> in-app copy in [`src/content/privacy.ts`](src/content/privacy.ts).
+> in-app copy in [`src/content/privacy.ts`](src/content/privacy.ts) ·
+> Terms of service: [`terms-of-service.md`](terms-of-service.md) & in-app copy in
+> [`src/content/terms.ts`](src/content/terms.ts) ·
+> Store compliance checklist: [`APP_COMPLIANCE.md`](APP_COMPLIANCE.md).
 
 ---
 
@@ -48,10 +51,9 @@ app/
   delete-medication.tsx    Delete-confirmation modal
 
   (auth)/                  — signed-out / onboarding —
-    splash.tsx             Landing screen (Get started / sign in / use without account)
-    onboarding/[step].tsx  3-slide intro; last slide requests notification permission
+    splash.tsx             Welcome: live Home preview + one "Get started"
+    onboarding/[step].tsx  Goal (one tap) → reminders permission → start on device / sign up / sign in
     onboarding-complete.tsx Post-signup "you're all set" → home
-    local-setup.tsx        Guest name entry → creates a local profile → home
     sign-up.tsx            Create account (email + strong password + confirm; sends verification)
     sign-in.tsx            Email/password sign-in
     forgot-password.tsx    Request a password-reset email
@@ -70,8 +72,8 @@ app/
     reminders.tsx          Notification settings
     profile.tsx            "You" tab: profile, settings menu, app-icon picker
     account-security.tsx   Email, change password, sign out, delete account
-    privacy.tsx            In-app privacy policy viewer
-    help.tsx               Contact / privacy / disclaimer
+    privacy.tsx, terms.tsx In-app privacy policy / terms viewers (signed-in; (auth)/ has copies for signed-out)
+    help.tsx               Contact / privacy / terms / disclaimer
 
 lib/                       — app logic / data layer —
   appwrite.ts              Appwrite client, config, meds & adherence data APIs
@@ -97,6 +99,7 @@ src/
     layout/                Backgrounds, NavHeader, ScreenScroll
     navigation/            FloatingTabBar
   content/privacy.ts       In-app privacy-policy text
+  content/terms.ts         In-app terms-of-service text
   theme/                   tokens.ts (colors/radius/shadow), fonts.ts
   utils/                   time.ts, storage.ts, profile-prefs.ts
   hooks/                   useProfilePhoto.ts
@@ -134,6 +137,9 @@ functions/                 — Appwrite Functions (server-side, Node) —
 - Project region: **NYC** (`https://nyc.cloud.appwrite.io/v1`).
 - Database tables: `medications`, `adherence`, and `rate_limits` (per-user
   request/token counters for the AI functions). All document/row-level scoped.
+- Storage bucket `photos` (profile photos): file security on, bucket-level
+  `create("users")`, files owner-only. The `chat` function's
+  `PHOTOS_BUCKET_ID` variable lets account deletion remove the photo.
 - Functions: `chat` (assistant + delete-account) and `scan-label` (vision).
   Both need the `users.read` scope (email-verification check) and the
   `RL_DB_ID` variable (rate limiter — without it they return 503). Optional

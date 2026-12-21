@@ -5,7 +5,7 @@
 // calls and drain the Anthropic bill. This gate:
 //   - requires a verified email (so a scripted farm of throwaway sign-ups
 //     can't each claim a fresh budget),
-//   - allows one in-flight call per (user, function) — a lock document makes
+//   - allows one in-flight call per (user, function): a lock document makes
 //     the read-check-write below race-free, so parallel requests can't all
 //     read "0 used" and slip past the caps,
 //   - caps, per user per UTC day: request bursts (per-minute), total requests
@@ -15,7 +15,7 @@
 //
 // STORAGE: documents in the `rate_limits` collection, one per (user, function)
 // counter, one per in-flight lock, and one global counter per function. They
-// are rolling records — when the stored minute/day window rolls over, the
+// are rolling records: when the stored minute/day window rolls over, the
 // counter resets in place, so documents never accumulate (no cleanup job).
 // Docs are created with NO permissions, so only the server API key can read or
 // write them: users cannot see or tamper with their own limits.
@@ -53,7 +53,7 @@ const LIMITS = {
 
 // All users combined, per function per UTC day. The global counter is updated
 // best-effort (not under a lock), so it can undercount slightly under heavy
-// concurrency — it's a backstop, the Anthropic console spend limit is the
+// concurrency; it's a backstop, the Anthropic console spend limit is the
 // hard one.
 const GLOBAL_TOKENS_PER_DAY = {
   chat: intEnv("RL_CHAT_GLOBAL_TOKENS_DAY", 2_000_000),
@@ -157,10 +157,10 @@ async function releaseLock(db, userId, fn, log) {
 
 /**
  * Gate one request. Returns either:
- *   { ok: true, commitTokens(used), release() } — proceed; call commitTokens
+ *   { ok: true, commitTokens(used), release() }: proceed; call commitTokens
  *        with the Claude usage after a successful call, and ALWAYS call
  *        release() when done (use try/finally).
- *   { ok: false, status, retryAfter, reason } — reject.
+ *   { ok: false, status, retryAfter, reason }: reject.
  */
 export async function checkRateLimit(req, fn, userId, log) {
   const limits = resolveLimits(fn, userId);

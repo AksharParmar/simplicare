@@ -1,4 +1,5 @@
 // Appwrite client + config, and the medications/adherence data APIs (document-level scoped).
+import { Platform } from "react-native";
 import {
   Account,
   Client,
@@ -13,7 +14,7 @@ import {
 } from "react-native-appwrite";
 
 // IMPORTANT: each env var must be read as a static `process.env.X` literal.
-// Production bundling inlines only static accesses — a dynamic lookup like
+// Production bundling inlines only static accesses: a dynamic lookup like
 // `process.env[name]` returns undefined in release builds (this shipped a
 // build with empty Appwrite config once; don't reintroduce it).
 const ENV = {
@@ -35,10 +36,18 @@ if (missingCore.length) {
   );
 }
 
+export const PROJECT_ID = ENV.PROJECT_ID;
+
 export const client = new Client();
 if (ENV.ENDPOINT) client.setEndpoint(ENV.ENDPOINT);
 if (ENV.PROJECT_ID) client.setProject(ENV.PROJECT_ID);
-if (ENV.PLATFORM) client.setPlatform(ENV.PLATFORM);
+// The SDK sends `appwrite-<os>://<platform>` as the Origin, and Appwrite checks
+// it against the registered Apps. iOS uses the real bundle ID. Android still
+// sends the env value (com.aksharparmar.simplicare) because the Play Store build
+// is registered under it; move it to the real package once that build is retired.
+const IOS_BUNDLE_ID = "com.aksharp21.simplicare-mobile";
+const PLATFORM_ID = Platform.OS === "ios" ? IOS_BUNDLE_ID : ENV.PLATFORM;
+if (PLATFORM_ID) client.setPlatform(PLATFORM_ID);
 
 export const account = new Account(client);
 export const database = new Databases(client);
@@ -139,7 +148,7 @@ export const medsApi = {
   }): Promise<MedicationDoc> {
     assertAppwriteReady();
     if (!config.db || !config.col.meds) {
-      throw new Error("Missing meds collection — set EXPO_PUBLIC_APPWRITE_DB_ID and EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID.");
+      throw new Error("Missing meds collection. Set EXPO_PUBLIC_APPWRITE_DB_ID and EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID.");
     }
     const payload: Omit<MedicationDoc, keyof Models.Document> = {
       userId: input.userId,
@@ -188,11 +197,11 @@ export const medsApi = {
   },
 };
 
-// SETUP NOTE — create an `adherence` collection in Appwrite with:
+// SETUP NOTE: create an `adherence` collection in Appwrite with:
 //   userId    string  required
 //   medId     string  required
 //   date      string  required  (YYYY-MM-DD)
-//   time      string  optional  (HH:mm — which dose, for per-dose tracking)
+//   time      string  optional  (HH:mm, which dose, for per-dose tracking)
 //   taken     boolean required
 //   takenAtISO string optional
 // Permissions: document-level, user-scoped (created by `userPerms` above).

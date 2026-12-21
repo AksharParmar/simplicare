@@ -84,12 +84,12 @@ async function writeMap(next: NotifMap): Promise<void> {
 // Interval meds ("every N days") can't use a repeating trigger, so they get
 // one-shot reminders for upcoming active days instead. These are capped (iOS
 // keeps at most 64 pending notifications per app) and topped up whenever
-// reminders are resynced — on sign-in and when the app comes to the foreground.
+// reminders are resynced: on sign-in and when the app comes to the foreground.
 const INTERVAL_HORIZON_DAYS = 30;
 const INTERVAL_MAX_PER_MED = 10;
 
 // Upcoming dose datetimes for an interval med, anchored (day 0) on the med's
-// creation date — the same rule `isActiveOn` uses for Home and the calendar.
+// creation date, the same rule `isActiveOn` uses for Home and the calendar.
 function upcomingIntervalDoses(
   intervalDays: number,
   createdAt: string,
@@ -187,7 +187,7 @@ export async function cancelAllReminders(): Promise<void> {
     /* ignore */
   }
   await writeMap({});
-  // The global cancel above also wipes the weekly beta notice — restore it so
+  // The global cancel above also wipes the weekly beta notice. Restore it so
   // it survives medication reschedules and the reminders on/off toggle.
   await scheduleBetaNotice();
 }
@@ -246,15 +246,20 @@ export async function cancelBetaNotice(): Promise<void> {
   await storage.set<string | null>(BETA_NOTICE_ID_KEY, null);
 }
 
-export async function rescheduleAllReminders(meds: RawMed[]): Promise<void> {
+// Returns how many medications ended up with at least one reminder scheduled
+// (meds with reminders turned off, or no valid time, don't count).
+export async function rescheduleAllReminders(meds: RawMed[]): Promise<number> {
   await cancelAllReminders();
   const enabled = await isRemindersEnabled();
-  if (!enabled) return;
+  if (!enabled) return 0;
   const { status } = await Notifications.getPermissionsAsync();
-  if (status !== "granted") return;
+  if (status !== "granted") return 0;
+  let scheduled = 0;
   for (const med of meds) {
-    await scheduleMedReminder(med);
+    const ids = await scheduleMedReminder(med);
+    if (ids?.length) scheduled += 1;
   }
+  return scheduled;
 }
 
 // iOS lets you set categories for richer notifications; not used yet but exported
