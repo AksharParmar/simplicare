@@ -9,7 +9,7 @@ import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
 import { Field, FormError } from "../../src/components/primitives/Field";
 import { Icon } from "../../src/components/primitives/Icon";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 // Basic RFC-ish email shape check — catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -52,7 +52,7 @@ export default function ForgotPasswordScreen() {
 
             {!sent ? (
               <>
-                <Text style={{ fontFamily: font.serif, fontSize: 38, color: "#fff", marginTop: 10 }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 38, letterSpacing: track(38), color: "#fff", marginTop: 10 }}>
                   Reset password.
                 </Text>
                 <Text
@@ -101,7 +101,7 @@ export default function ForgotPasswordScreen() {
                 >
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
                   Check your inbox.
                 </Text>
                 <Text

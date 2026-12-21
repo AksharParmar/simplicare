@@ -5,7 +5,7 @@
 // variant "track": pale track, white floating thumb (List/Calendar, Day/Week/Month).
 // variant "chips": separate bordered chips, a teal thumb glides over them (frequency).
 import { useEffect, useState } from "react";
-import { Pressable, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   interpolateColor,
   type SharedValue,
@@ -17,6 +17,7 @@ import { spring } from "../../theme/motion";
 import { color, font, radius } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Icon, type IconName } from "./Icon";
+import { Tappable } from "./Tappable";
 
 export type SegmentOption<T extends string> = { value: T; label: string; icon?: IconName };
 
@@ -52,6 +53,9 @@ export function Segmented<T extends string>({
   const pos = useSharedValue(index);
   const segWidth = useSharedValue(segW);
   const ready = useSharedValue(0);
+  // Pressing the selected segment squeezes the thumb (iOS behaviour);
+  // pressing another one dims its label. Both respond on touch-down.
+  const thumbHeld = useSharedValue(0);
 
   useEffect(() => {
     segWidth.set(segW);
@@ -70,7 +74,10 @@ export function Segmented<T extends string>({
   const thumbStyle = useAnimatedStyle(() => ({
     width: segWidth.value,
     opacity: segWidth.value > 0 ? 1 : 0,
-    transform: [{ translateX: pad + pos.value * (segWidth.value + gap) }],
+    transform: [
+      { translateX: pad + pos.value * (segWidth.value + gap) },
+      { scale: 1 - 0.05 * thumbHeld.value },
+    ],
   }));
 
   const activeText = chips ? "#FFFFFF" : color.forest;
@@ -128,8 +135,16 @@ export function Segmented<T extends string>({
 
       <View style={{ position: "absolute", inset: pad, flexDirection: "row", gap }}>
         {options.map((o, i) => (
-          <Pressable
+          <Tappable
             key={o.value}
+            dim={i !== index}
+            scaleTo={1}
+            onPressIn={() => {
+              if (i === index) thumbHeld.set(withSpring(1, spring.snappy));
+            }}
+            onPressOut={() => {
+              thumbHeld.set(withSpring(0, spring.release));
+            }}
             accessibilityRole="button"
             accessibilityState={{ selected: i === index }}
             onPress={() => {
@@ -162,7 +177,7 @@ export function Segmented<T extends string>({
               active={activeText}
               idle={idleText}
             />
-          </Pressable>
+          </Tappable>
         ))}
       </View>
     </View>

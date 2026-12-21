@@ -20,6 +20,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
+import { useReduceTransparency } from "../../hooks/useReduceTransparency";
 import { timing } from "../../theme/motion";
 import { color, font, radius } from "../../theme/tokens";
 
@@ -79,6 +80,7 @@ export function Field({
   const credential = secureTextEntry || keyboardType === "email-address";
   const correct = autoCorrect ?? !credential;
   const [focused, setFocused] = useState(false);
+  const reduceTransparency = useReduceTransparency();
 
   const labelColor = glass ? color.whiteAlpha.a70 : color.gray;
   const textColor = glass ? "#FFFFFF" : color.ink;
@@ -90,7 +92,7 @@ export function Field({
   const idleBorder = glass ? color.whiteAlpha.a22 : color.inputBorder;
   const focusBorder = glass ? color.sage : color.teal;
   const backgroundColor = glass
-    ? Platform.OS === "ios"
+    ? Platform.OS === "ios" && !reduceTransparency
       ? color.whiteAlpha.a05
       : color.whiteAlpha.a10
     : color.surface;
@@ -130,7 +132,7 @@ export function Field({
         <Animated.View style={[styles.wrap, glass && styles.clip, { backgroundColor }, borderStyle]}>
           {glass ? (
             <>
-              {Platform.OS === "ios" ? (
+              {Platform.OS === "ios" && !reduceTransparency ? (
                 <BlurView intensity={30} tint="dark" style={StyleSheet.absoluteFill} />
               ) : null}
               <LinearGradient

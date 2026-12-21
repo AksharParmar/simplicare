@@ -1,8 +1,10 @@
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { color, font } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Check } from "../primitives/Check";
 import { Icon } from "../primitives/Icon";
+import { Tappable } from "../primitives/Tappable";
+import { pressScale } from "../../theme/motion";
 
 type Props = {
   name: string;
@@ -28,7 +30,8 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
     >
       {/* Our own pressable around a display-only Check, so the toggle can carry
           a label (Check has no label prop). Same haptics as Check's own. */}
-      <Pressable
+      <Tappable
+        scaleTo={pressScale.icon}
         onPress={() => {
           if (taken) haptic.light();
           else haptic.success();
@@ -40,8 +43,10 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
         accessibilityLabel={`Mark ${name} ${timeLabel} dose ${taken ? "not taken" : "taken"}`}
       >
         <Check done={taken} />
-      </Pressable>
-      <Pressable
+      </Tappable>
+      <Tappable
+        dim
+        scaleTo={1}
         onPress={onOpen}
         disabled={!onOpen}
         accessibilityRole="button"
@@ -64,9 +69,10 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
           {timeLabel} · {dose}
           {taken ? " · Taken" : ""}
         </Text>
-      </Pressable>
+      </Tappable>
       {onOpen ? (
-        <Pressable
+        <Tappable
+          scaleTo={pressScale.icon}
           onPress={onOpen}
           hitSlop={10}
           style={{ padding: 4 }}
@@ -74,7 +80,7 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
           accessibilityLabel={`${name} details`}
         >
           <Icon name="ChevronRight" size={18} color="#C9C8C2" />
-        </Pressable>
+        </Tappable>
       ) : null}
     </View>
   );

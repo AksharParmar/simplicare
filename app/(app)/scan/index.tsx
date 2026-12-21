@@ -25,8 +25,10 @@ import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { usePressScale } from "../../../src/hooks/usePressScale";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
+import { Tappable } from "../../../src/components/primitives/Tappable";
+import { pressScale } from "../../../src/theme/motion";
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -223,7 +225,7 @@ export default function ScanScreen() {
             >
               <Icon name="Camera" size={32} color={color.teal} />
             </View>
-            <Text style={{ fontFamily: font.serif, fontSize: 28, color: color.ink, textAlign: "center" }}>
+            <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.ink, textAlign: "center" }}>
               Camera permission needed.
             </Text>
             <Text
@@ -255,9 +257,9 @@ export default function ScanScreen() {
       {/* Top bar */}
       <SafeAreaView edges={["top"]} style={styles.topBar}>
         <View style={{ paddingHorizontal: 18, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Pressable onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
+          <Tappable scaleTo={pressScale.icon} onPress={() => router.back()} hitSlop={8} style={styles.iconButton}>
             <Icon name="X" size={22} color="#fff" />
-          </Pressable>
+          </Tappable>
           <Pill tone="glass">Scan label</Pill>
           <View style={{ width: 38 }} />
         </View>
@@ -278,12 +280,12 @@ export default function ScanScreen() {
           so the shutter sits just above the home indicator, in thumb reach. */}
       <View style={[styles.bottomBar, { paddingBottom: Math.max(insets.bottom, 12) + 28 }]}>
         <View style={styles.controlsRow}>
-          <Pressable onPress={onUpload} hitSlop={8} style={styles.sideControl}>
+          <Tappable scaleTo={pressScale.icon} onPress={onUpload} hitSlop={8} style={styles.sideControl}>
             <View style={styles.iconButton}>
               <Icon name="Image" size={20} color="#fff" />
             </View>
             <Text style={styles.smallLabel}>Upload</Text>
-          </Pressable>
+          </Tappable>
 
           <AnimatedPressable
             onPress={onCapture}

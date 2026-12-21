@@ -5,7 +5,7 @@ import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context"
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Icon } from "../../src/components/primitives/Icon";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 export default function StatsScreen() {
   const router = useRouter();
@@ -29,7 +29,7 @@ export default function StatsScreen() {
             >
               <Icon name="Flame" size={32} color={color.teal} />
             </View>
-            <Text style={{ fontFamily: font.serif, fontSize: 30, color: color.ink, textAlign: "center" }}>
+            <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: color.ink, textAlign: "center" }}>
               Coming soon.
             </Text>
             <Text

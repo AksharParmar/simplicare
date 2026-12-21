@@ -18,7 +18,7 @@ import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Button } from "../../src/components/primitives/Button";
 import { Field } from "../../src/components/primitives/Field";
 import { Pill } from "../../src/components/primitives/Pill";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 export default function AccountSecurityScreen() {
   const router = useRouter();
@@ -113,7 +113,7 @@ export default function AccountSecurityScreen() {
               </View>
             ) : (
               <>
-                <Text style={{ fontFamily: font.serif, fontSize: 30, color: color.ink, marginTop: 8 }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: color.ink, marginTop: 8 }}>
                   Account
                 </Text>
                 <View style={[styles.card, { marginTop: 18 }]}>

@@ -30,11 +30,10 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { spring, timing } from "../../theme/motion";
+import { spring } from "../../theme/motion";
 import { color, font } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { GlassCard } from "../primitives/GlassCard";
@@ -123,8 +122,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       progress.set(0);
       progress.set(withSpring(1, spring.sheet));
       timer.current = setTimeout(() => {
+        // Sinks back the way it came (same path in and out).
         progress.set(
-          withTiming(0, timing.exit, (done) => {
+          withSpring(0, spring.dismiss, (done) => {
             if (done) scheduleOnRN(clear, id);
           })
         );

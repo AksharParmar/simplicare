@@ -17,7 +17,7 @@ import { Button } from "../../src/components/primitives/Button";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Pill } from "../../src/components/primitives/Pill";
 import { spring, timing } from "../../src/theme/motion";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
 
 // The check pops in first; copy and the button follow a beat apart.
@@ -104,6 +104,7 @@ export default function OnboardingComplete() {
               style={{
                 fontFamily: font.serif,
                 fontSize: 48,
+                letterSpacing: track(48),
                 color: "#fff",
                 lineHeight: 52,
               }}

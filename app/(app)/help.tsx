@@ -5,7 +5,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
 import { Icon, type IconName } from "../../src/components/primitives/Icon";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 type Item = { icon: IconName; label: string; sub: string; onPress?: () => void };
 
@@ -58,7 +58,7 @@ export default function HelpSupportScreen() {
         <ScrollView contentContainerStyle={{ paddingHorizontal: 24, paddingTop: 8, paddingBottom: 56 }}>
           <NavHeader title="Help & support" onBack={() => router.back()} />
 
-          <Text style={{ fontFamily: font.serif, fontSize: 30, color: color.ink, marginTop: 8 }}>
+          <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: color.ink, marginTop: 8 }}>
             We&apos;re here to help.
           </Text>
 

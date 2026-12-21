@@ -12,6 +12,8 @@ import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
 import { Segmented } from "../primitives/Segmented";
 import { SectionLabel } from "../primitives/SectionLabel";
+import { SwipePager } from "./SwipePager";
+import { Tappable } from "../primitives/Tappable";
 
 // Each med carries one or more dose times for the day plus, optionally, an
 // "every N days" interval. Doses are resolved per-date so interval meds only
@@ -262,7 +264,7 @@ function TimeGridWeek({
               }}
             >
               {(byHourPerDay[i][h] ?? []).map((d) => (
-                <Pressable
+                <Tappable
                   key={d.key}
                   onPress={() => onOpenMed(d.med.id)}
                   accessibilityRole="button"
@@ -272,7 +274,7 @@ function TimeGridWeek({
                   <Text style={{ fontFamily: font.medium, fontSize: 8, color: color.forest }} numberOfLines={1}>
                     {d.med.name}
                   </Text>
-                </Pressable>
+                </Tappable>
               ))}
             </View>
           ))}
@@ -318,7 +320,8 @@ function MonthGrid({
             const isSelected = d.isSame(anchor, "day");
             const hasDoses = inMonth && dosesForDate(d).length > 0;
             return (
-              <Pressable
+              <Tappable
+                scaleTo={pressScale.icon}
                 key={di}
                 onPress={() => onSelectDay(d)}
                 accessibilityRole="button"
@@ -352,7 +355,7 @@ function MonthGrid({
                     backgroundColor: hasDoses && !isSelected ? color.teal : "transparent",
                   }}
                 />
-              </Pressable>
+              </Tappable>
             );
           })}
         </View>
@@ -456,9 +459,11 @@ export function MedCalendar({
       </View>
 
       <GlassCard variant="glassLight" style={{ padding: 16 }}>
-        <Animated.View key={pageKey} entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}>
-          {body}
-        </Animated.View>
+        <SwipePager onPage={go}>
+          <Animated.View key={pageKey} entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}>
+            {body}
+          </Animated.View>
+        </SwipePager>
       </GlassCard>
     </View>
   );

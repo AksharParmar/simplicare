@@ -2,8 +2,9 @@
 // `consent` swaps the quiet two-link row for an "agree by continuing" sentence
 // on the screens where continuing actually starts using the app.
 import { useRouter } from "expo-router";
-import { Pressable, Text, View, type ViewStyle } from "react-native";
+import { Text, View, type ViewStyle } from "react-native";
 import { color, font } from "../../theme/tokens";
+import { Tappable } from "../primitives/Tappable";
 
 type Props = { consent?: boolean; style?: ViewStyle };
 
@@ -54,11 +55,11 @@ export function LegalFooter({ consent = false, style }: Props) {
           ["Terms of service", openTerms],
         ] as const
       ).map(([label, onPress]) => (
-        <Pressable key={label} onPress={onPress} hitSlop={10} accessibilityRole="link">
+        <Tappable dim scaleTo={1} key={label} onPress={onPress} hitSlop={10} accessibilityRole="link">
           <Text style={{ fontFamily: font.regular, fontSize: 12.5, color: color.whiteAlpha.a60 }}>
             {label}
           </Text>
-        </Pressable>
+        </Tappable>
       ))}
     </View>
   );

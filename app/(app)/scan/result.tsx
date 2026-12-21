@@ -6,7 +6,6 @@ import {
   Image,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -35,6 +34,7 @@ import { Pill } from "../../../src/components/primitives/Pill";
 import { color, font } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
 import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../../../src/utils/time";
+import { Tappable } from "../../../src/components/primitives/Tappable";
 
 // Form rows rise in one after another rather than landing as a single block.
 const STAGGER_MS = 55;
@@ -179,7 +179,7 @@ export default function ScanResultScreen() {
               {uri ? (
                 <Animated.View entering={FadeIn.duration(280)} style={styles.preview}>
                   <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" />
-                  <Pressable
+                  <Tappable
                     onPress={() => router.back()}
                     hitSlop={8}
                     accessibilityRole="button"
@@ -188,7 +188,7 @@ export default function ScanResultScreen() {
                   >
                     <Icon name="Camera" size={14} color="#fff" />
                     <Text style={styles.rescanText}>Rescan</Text>
-                  </Pressable>
+                  </Tappable>
                 </Animated.View>
               ) : null}
               {/* The outcome fades up in the spinner's place, so the swap never

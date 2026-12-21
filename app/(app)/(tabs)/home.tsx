@@ -39,7 +39,7 @@ import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { usePressScale } from "../../../src/hooks/usePressScale";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { pressScale } from "../../../src/theme/motion";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import { type BucketKey, bucketIcon, greetingFor, todayLabel } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
@@ -376,6 +376,7 @@ function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }
         style={{
           fontFamily: font.serif,
           fontSize: 32,
+          letterSpacing: track(32),
           color: color.ink,
           textAlign: "center",
           lineHeight: 36,

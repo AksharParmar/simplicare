@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import Animated, {
   interpolateColor,
   useAnimatedStyle,
@@ -7,10 +7,11 @@ import Animated, {
   withSequence,
   withSpring,
 } from "react-native-reanimated";
-import { spring } from "../../theme/motion";
+import { spring, pressScale } from "../../theme/motion";
 import { color } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Icon } from "./Icon";
+import { Tappable } from "./Tappable";
 
 type Props = {
   done: boolean;
@@ -83,7 +84,8 @@ export function Check({
     );
   }
   return (
-    <Pressable
+    <Tappable
+      scaleTo={pressScale.icon}
       onPress={() => {
         if (done) haptic.light();
         else haptic.success();
@@ -95,6 +97,6 @@ export function Check({
       accessibilityLabel={accessibilityLabel}
     >
       {circle}
-    </Pressable>
+    </Tappable>
   );
 }

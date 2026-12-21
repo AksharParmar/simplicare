@@ -55,9 +55,10 @@ import { ForestBackground } from "../../../src/components/layout/ForestBackgroun
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { usePressScale } from "../../../src/hooks/usePressScale";
-import { pressScale, spring, timing } from "../../../src/theme/motion";
-import { color, font } from "../../../src/theme/tokens";
+import { appleSpringify, pressScale, project, rubberband, spring, timing } from "../../../src/theme/motion";
+import { color, font, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
+import { Tappable } from "../../../src/components/primitives/Tappable";
 
 // Clearance so the input bar floats above the absolute FloatingTabBar
 // (bottom: 24, height: 74).
@@ -68,15 +69,11 @@ const TAB_BAR_CLEARANCE = 92;
 const KEYBOARD_TIMING = { duration: 250, easing: Easing.bezier(0.17, 0.59, 0.4, 0.77) };
 
 // New bubbles rise a few points and settle; subtle enough for every message.
-const BUBBLE_ENTERING = FadeInDown.springify()
-  .damping(22)
-  .stiffness(240)
-  .mass(0.8)
+const BUBBLE_ENTERING = appleSpringify(FadeInDown.springify())
   .withInitialValues({ transform: [{ translateY: 12 }] });
 
 // Swipe-to-close thresholds for the history drawer.
 const DRAWER_CLOSE_FRACTION = 0.35;
-const DRAWER_FLING_VELOCITY = -800;
 
 // Markdown styling for assistant replies — white text on the glass bubble.
 const MD_STYLES = {
@@ -333,8 +330,10 @@ function HistoryDrawer({
     } else if (swipeClosed.current) {
       swipeClosed.current = false;
     } else {
+      // Exits along the same path it entered, as a clamped spring so a grab
+      // mid-exit picks it up from where it is.
       tx.set(
-        withTiming(-drawerWidth, timing.exit, (finished) => {
+        withSpring(-drawerWidth, spring.dismiss, (finished) => {
           if (finished) scheduleOnRN(finishClose);
         })
       );
@@ -353,25 +352,27 @@ function HistoryDrawer({
     },
     onUpdate: (e) => {
       "worklet";
-      tx.set(Math.max(-drawerWidth, Math.min(0, dragStart.get() + e.translationX)));
+      const x = dragStart.get() + e.translationX;
+      // Pulling it further open stretches against resistance, not a wall.
+      tx.set(x > 0 ? rubberband(x, drawerWidth) : Math.max(-drawerWidth, x));
     },
     onDeactivate: (e) => {
       "worklet";
-      const shouldClose =
-        tx.get() < -drawerWidth * DRAWER_CLOSE_FRACTION || e.velocityX < DRAWER_FLING_VELOCITY;
+      // Decide from where the flick would land, not where the finger let go.
+      const shouldClose = tx.get() + project(e.velocityX) < -drawerWidth * DRAWER_CLOSE_FRACTION;
       if (shouldClose) {
         scheduleOnRN(closeFromSwipe);
         tx.set(
           withSpring(
             -drawerWidth,
-            { ...spring.sheet, velocity: e.velocityX, overshootClamping: true },
+            { ...spring.dismiss, velocity: e.velocityX },
             (finished) => {
               if (finished) scheduleOnRN(finishClose);
             }
           )
         );
       } else {
-        tx.set(withSpring(0, { ...spring.sheet, velocity: e.velocityX }));
+        tx.set(withSpring(0, { ...spring.fling, velocity: e.velocityX }));
       }
     },
   });
@@ -571,7 +572,7 @@ export default function AIChatScreen() {
       <ForestBackground>
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
           <View style={{ paddingHorizontal: 24, paddingTop: 6, alignItems: "center" }}>
-            <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+            <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Assistant</Text>
           </View>
           <CloudGate
             tone="dark"
@@ -590,7 +591,7 @@ export default function AIChatScreen() {
       <ForestBackground>
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
           <View style={{ paddingHorizontal: 24, paddingTop: 6, alignItems: "center" }}>
-            <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+            <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Assistant</Text>
           </View>
           <VerifyEmailGate tone="dark" feature="the assistant" />
         </SafeAreaView>
@@ -629,7 +630,7 @@ export default function AIChatScreen() {
                   <Icon name="History" size={19} color="#fff" strokeWidth={2} />
                 </Pressable>
               </Animated.View>
-              <Text style={{ fontFamily: font.serif, fontSize: 26, color: "#fff" }}>Assistant</Text>
+              <Text style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: "#fff" }}>Assistant</Text>
             </View>
             <View style={{ alignItems: "center", marginTop: 8, gap: 6 }}>
               <Pill tone="glass" leftIcon={<Icon name="Info" size={12} color="#fff" />}>
@@ -657,7 +658,7 @@ export default function AIChatScreen() {
                 style={{ flex: 1, justifyContent: "center", alignItems: "center", gap: 14, paddingBottom: 30 }}
               >
                 <Icon name="Sparkles" size={34} color={color.sage} />
-                <Text style={{ fontFamily: font.serif, fontSize: 30, color: "#fff", textAlign: "center" }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 30, letterSpacing: track(30), color: "#fff", textAlign: "center" }}>
                   How can I help?
                 </Text>
                 <Text
@@ -798,15 +799,16 @@ export default function AIChatScreen() {
             }}
           >
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Text style={{ fontFamily: font.serif, fontSize: 24, color: "#fff" }}>Your chats</Text>
-              <Pressable
+              <Text style={{ fontFamily: font.serif, fontSize: 24, letterSpacing: track(24), color: "#fff" }}>Your chats</Text>
+              <Tappable
+                scaleTo={pressScale.icon}
                 onPress={closeHistory}
                 hitSlop={10}
                 accessibilityRole="button"
                 accessibilityLabel="Close chat history"
               >
                 <Icon name="X" size={20} color="rgba(255,255,255,0.7)" />
-              </Pressable>
+              </Tappable>
             </View>
             <Text
               style={{
@@ -896,14 +898,15 @@ export default function AIChatScreen() {
                           {relTime(s.updatedAt)} · deletes in {daysUntilExpiry(s)}d
                         </Text>
                       </View>
-                      <Pressable
+                      <Tappable
+                        scaleTo={pressScale.icon}
                         onPress={() => removeSession(s.id)}
                         hitSlop={8}
                         accessibilityRole="button"
                         accessibilityLabel="Delete chat"
                       >
                         <Icon name="Trash2" size={15} color="rgba(255,255,255,0.45)" />
-                      </Pressable>
+                      </Tappable>
                     </Pressable>
                   );
                 })

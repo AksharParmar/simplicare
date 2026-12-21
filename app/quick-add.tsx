@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -14,7 +13,7 @@ import {
   View,
 } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../lib/auth-context";
 import { scheduleMedReminder } from "../lib/notifications";
@@ -26,18 +25,22 @@ import { AnimatedModal, type CloseModal, SheetGrabber } from "../src/components/
 import { Button } from "../src/components/primitives/Button";
 import { Field } from "../src/components/primitives/Field";
 import { Icon } from "../src/components/primitives/Icon";
-import { color, font, shadow } from "../src/theme/tokens";
+import { color, font, shadow, track } from "../src/theme/tokens";
 import { haptic } from "../src/utils/haptics";
 import { hasDuplicateTimes, nextOccurrenceISO, resizeTimesForFreq } from "../src/utils/time";
+import { Tappable } from "../src/components/primitives/Tappable";
+import { useReduceTransparency } from "../src/hooks/useReduceTransparency";
+import { pressScale, layoutSpring } from "../src/theme/motion";
 
 // Conditional fields fade in/out while the fields below glide to make room.
-const layout = LinearTransition.springify().damping(24).stiffness(260);
+const layout = layoutSpring();
 const fieldIn = FadeIn.duration(200);
 const fieldOut = FadeOut.duration(120);
 
 export default function QuickAdd() {
   const insets = useSafeAreaInsets();
   const { height: windowH } = useWindowDimensions();
+  const reduceTransparency = useReduceTransparency();
   const bottomGap = Math.max(insets.bottom, 12);
   // Keep the sheet clear of the status bar / Dynamic Island.
   const maxSheetH = windowH - insets.top - 12 - bottomGap;
@@ -131,22 +134,31 @@ export default function QuickAdd() {
               { marginBottom: bottomGap, maxHeight: maxSheetH },
             ]}
           >
-            <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
-            <View style={[StyleSheet.absoluteFill, styles.cardFill]} />
+            {reduceTransparency ? null : (
+              <BlurView intensity={80} tint="light" style={StyleSheet.absoluteFill} />
+            )}
+            <View
+              style={[
+                StyleSheet.absoluteFill,
+                styles.cardFill,
+                reduceTransparency && { backgroundColor: color.surface },
+              ]}
+            />
 
             <GestureDetector gesture={dragGesture}>
               <View>
                 <SheetGrabber />
                 <View style={styles.cardHeader}>
                   <Text style={styles.title}>Add a medication</Text>
-                  <Pressable
+                  <Tappable
+                    scaleTo={pressScale.icon}
                     onPress={() => close()}
                     hitSlop={10}
                     accessibilityRole="button"
                     accessibilityLabel="Close"
                   >
                     <Icon name="X" size={22} color={color.gray} />
-                  </Pressable>
+                  </Tappable>
                 </View>
               </View>
             </GestureDetector>
@@ -273,6 +285,7 @@ const styles = StyleSheet.create({
   title: {
     fontFamily: font.serif,
     fontSize: 26,
+    letterSpacing: track(26),
     color: color.ink,
   },
   label: {

@@ -1,10 +1,12 @@
 import dayjs from "dayjs";
-import { Pressable, Text, View } from "react-native";
-import { color, font } from "../../theme/tokens";
+import { Text, View } from "react-native";
+import { color, font, track } from "../../theme/tokens";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
 import { Pill } from "../primitives/Pill";
 import { SectionLabel } from "../primitives/SectionLabel";
+import { Tappable } from "../primitives/Tappable";
+import { pressScale } from "../../theme/motion";
 
 // "none" = nothing was scheduled that day (e.g. before any med existed), so it
 // is neither taken nor missed. Today shows "taken" once all its doses are.
@@ -45,7 +47,8 @@ export function AdherenceStrip({
     .map((_, i) => `${dayjs().day(i).format("dddd")}: ${STATE_WORDS[weekStates[i] ?? "upcoming"]}`)
     .join(", ");
   return (
-    <Pressable
+    <Tappable
+      scaleTo={pressScale.card}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
@@ -57,7 +60,7 @@ export function AdherenceStrip({
           <View>
             <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 7, marginTop: 3 }}>
-              <Text style={{ fontFamily: font.serif, fontSize: 27, color: color.forest, lineHeight: 28 }}>
+              <Text style={{ fontFamily: font.serif, fontSize: 27, letterSpacing: track(27), color: color.forest, lineHeight: 28 }}>
                 {percent}%
               </Text>
               <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.gray }}>on track</Text>
@@ -118,6 +121,6 @@ export function AdherenceStrip({
           })}
         </View>
       </GlassCard>
-    </Pressable>
+    </Tappable>
   );
 }

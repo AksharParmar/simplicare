@@ -35,7 +35,7 @@ import { SectionLabel } from "../../../src/components/primitives/SectionLabel";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { usePressScale } from "../../../src/hooks/usePressScale";
 import { pressScale } from "../../../src/theme/motion";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
 import {
   type CalendarRange,
@@ -318,7 +318,7 @@ function ListEmpty({ onAdd }: { onAdd: () => void }) {
       <View style={styles.emptyIcon}>
         <Icon name="Pill" size={30} color={color.teal} strokeWidth={1.8} />
       </View>
-      <Text style={{ fontFamily: font.serif, fontSize: 28, color: color.ink, textAlign: "center", marginTop: 14 }}>
+      <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.ink, textAlign: "center", marginTop: 14 }}>
         No medications yet.
       </Text>
       <Text

@@ -1,8 +1,9 @@
 import { useRouter } from "expo-router";
-import { Pressable, Text, View } from "react-native";
+import { Text, View } from "react-native";
 import { Button } from "../primitives/Button";
 import { Icon } from "../primitives/Icon";
-import { color, font } from "../../theme/tokens";
+import { color, font, track } from "../../theme/tokens";
+import { Tappable } from "../primitives/Tappable";
 
 type Props = {
   // The feature being gated, phrased to follow "Sign in to use ___."
@@ -36,7 +37,7 @@ export function CloudGate({ feature, description, tone = "light" }: Props) {
       >
         <Icon name="Sparkles" size={34} color={dark ? "#fff" : color.teal} />
       </View>
-      <Text style={{ fontFamily: font.serif, fontSize: 28, color: titleColor, textAlign: "center" }}>
+      <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: titleColor, textAlign: "center" }}>
         Sign in to use {feature}.
       </Text>
       <Text
@@ -53,7 +54,9 @@ export function CloudGate({ feature, description, tone = "light" }: Props) {
       </Text>
       <View style={{ width: "100%", maxWidth: 300, marginTop: 8, gap: 6 }}>
         <Button onPress={() => router.push("/(auth)/sign-up" as never)}>Create a free account</Button>
-        <Pressable
+        <Tappable
+          dim
+          scaleTo={1}
           onPress={() => router.push("/(auth)/sign-in" as never)}
           hitSlop={8}
           style={{ alignItems: "center", paddingVertical: 10 }}
@@ -61,7 +64,7 @@ export function CloudGate({ feature, description, tone = "light" }: Props) {
           <Text style={{ fontFamily: font.medium, fontSize: 14, color: dark ? color.sage : color.teal }}>
             I already have an account
           </Text>
-        </Pressable>
+        </Tappable>
       </View>
     </View>
   );

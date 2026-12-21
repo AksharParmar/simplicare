@@ -3,6 +3,12 @@
 // the whole motion: the scrim fades, a sheet springs up from the bottom (and
 // can be dragged down to dismiss) or a dialog scales in. Closing always plays
 // the exit before the route pops, including on Android's back button.
+//
+// The sheet follows Apple's fluid-interface rules: it tracks the finger 1:1,
+// rubber-bands past its top, decides dismiss-vs-stay from where the flick
+// *would* land (momentum projection), hands the finger's velocity to the
+// spring that finishes the motion, and can be grabbed again mid-exit to
+// cancel a dismissal the user didn't mean.
 import { useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import {
@@ -19,11 +25,11 @@ import Animated, {
   interpolate,
   useAnimatedStyle,
   useSharedValue,
+  cancelAnimation,
   withSpring,
-  withTiming,
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
-import { spring, timing } from "../../theme/motion";
+import { project, rubberband, spring } from "../../theme/motion";
 import { color } from "../../theme/tokens";
 
 export type CloseModal = (then?: () => void) => void;
@@ -51,26 +57,36 @@ export function SheetGrabber() {
   );
 }
 
-// Drag further than this (or flick faster) to dismiss the sheet.
-const DISMISS_DISTANCE = 120;
-const DISMISS_VELOCITY = 900;
+// Dismiss when the flick would carry the sheet past this fraction of its height.
+const DISMISS_FRACTION = 0.4;
+// Rubber-band dimension for pulling the sheet up past its resting spot; the
+// stretch approaches STRETCH * 0.55 (~24pt) however far the finger goes.
+const STRETCH = 44;
+// The sheet's travel below the screen edge when hidden (clears its shadow).
+const OFFSCREEN_PAD = 40;
 
 export function AnimatedModal({ variant, children, locked = false }: Props) {
   const router = useRouter();
   const { height: windowH } = useWindowDimensions();
   const isSheet = variant === "sheet";
 
+  // 0 = hidden, 1 = presented. Drives the entrance and tap-initiated exits.
   const progress = useSharedValue(0);
+  // Finger offset (sheet only). Positive = pulled down.
   const drag = useSharedValue(0);
+  const dragStart = useSharedValue(0);
   const sheetH = useSharedValue(windowH);
   const closing = useSharedValue(false);
+  // A user-initiated exit can be grabbed and cancelled; a programmatic one
+  // (e.g. after saving, with a follow-up navigation) can't.
+  const cancellable = useSharedValue(false);
   const lockedSV = useSharedValue(locked);
   useEffect(() => {
     lockedSV.set(locked);
   }, [locked, lockedSV]);
 
   useEffect(() => {
-    progress.set(isSheet ? withSpring(1, spring.sheet) : withSpring(1, spring.snappy));
+    progress.set(withSpring(1, isSheet ? spring.sheet : spring.snappy));
   }, [isSheet, progress]);
 
   const finish = useCallback(
@@ -85,13 +101,15 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
     (then) => {
       if (closing.get()) return;
       closing.set(true);
+      cancellable.set(!then);
+      // Starts from wherever the sheet is (mid-drag, mid-entrance).
       progress.set(
-        withTiming(0, timing.exit, (done) => {
+        withSpring(0, spring.dismiss, (done) => {
           if (done) scheduleOnRN(finish, then);
         })
       );
     },
-    [closing, finish, progress]
+    [cancellable, closing, finish, progress]
   );
 
   const dismiss = useCallback(() => {
@@ -117,37 +135,76 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
       enabled: isSheet,
       activeOffsetY: 8,
       failOffsetX: [-20, 20],
+      onActivate: (e) => {
+        "worklet";
+        if (closing.get()) {
+          if (!cancellable.get()) return;
+          // Caught mid-exit: cancel the dismissal and keep the sheet exactly
+          // where it is on screen by folding the remaining exit into `drag`.
+          closing.set(false);
+        }
+        cancelAnimation(progress);
+        cancelAnimation(drag);
+        const travel = sheetH.get() + OFFSCREEN_PAD;
+        const onScreen = (1 - progress.get()) * travel + drag.get();
+        progress.set(1);
+        drag.set(onScreen);
+        // Respect the grab offset: the sheet stays glued to the same point
+        // under the finger (minus the activation slop already travelled).
+        dragStart.set(onScreen - e.translationY);
+      },
       onUpdate: (e) => {
         "worklet";
-        // Follows the finger downward; resists (rubber-bands) upward.
-        drag.set(e.translationY > 0 ? e.translationY : e.translationY * 0.15);
+        if (closing.get()) return;
+        const y = dragStart.get() + e.translationY;
+        // 1:1 downward; progressive resistance upward.
+        drag.set(y >= 0 ? y : rubberband(y, STRETCH));
       },
       onDeactivate: (e) => {
         "worklet";
-        const flung = e.translationY > DISMISS_DISTANCE || e.velocityY > DISMISS_VELOCITY;
-        if (flung && !lockedSV.get()) {
-          // Leave the drag offset in place; the exit carries the sheet on down.
-          scheduleOnRN(close);
+        if (closing.get()) return;
+        const h = sheetH.get();
+        const landing = drag.get() + project(e.velocityY);
+        if (landing > h * DISMISS_FRACTION && !lockedSV.get()) {
+          // Hand the finger's velocity to the exit so there's no seam.
+          closing.set(true);
+          cancellable.set(true);
+          drag.set(
+            withSpring(
+              h + OFFSCREEN_PAD,
+              { ...spring.dismiss, velocity: e.velocityY },
+              (done) => {
+                if (done) scheduleOnRN(finish, undefined);
+              }
+            )
+          );
           return;
         }
-        drag.set(withSpring(0, { ...spring.sheet, velocity: e.velocityY }));
+        // Momentum-carrying release: a touch of bounce as it settles home.
+        drag.set(withSpring(0, { ...spring.fling, velocity: e.velocityY }));
       },
     }),
-    [isSheet, drag, lockedSV, close]
+    [isSheet, cancellable, closing, drag, dragStart, finish, lockedSV, progress, sheetH]
   );
   const pan = usePanGesture(panConfig);
 
-  const scrimStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.get(), [0, 1], [0, 1], Extrapolation.CLAMP),
-  }));
+  const scrimStyle = useAnimatedStyle(() => {
+    const p = progress.get();
+    if (!isSheet) return { opacity: interpolate(p, [0, 1], [0, 1], Extrapolation.CLAMP) };
+    // Dims with the sheet's actual position, so a drag lightens the scrim.
+    const travel = sheetH.get() + OFFSCREEN_PAD;
+    const shown = 1 - ((1 - p) * travel + Math.max(0, drag.get())) / travel;
+    return { opacity: interpolate(shown, [0, 1], [0, 1], Extrapolation.CLAMP) };
+  });
 
   const cardStyle = useAnimatedStyle(() => {
     const p = progress.get();
     if (isSheet) {
       return {
-        transform: [{ translateY: (1 - p) * (sheetH.get() + 40) + Math.max(-24, drag.get()) }],
+        transform: [{ translateY: (1 - p) * (sheetH.get() + OFFSCREEN_PAD) + drag.get() }],
       };
     }
+    // Dialog materialises: fades and grows in from the centre together.
     return {
       opacity: interpolate(p, [0, 0.6], [0, 1], Extrapolation.CLAMP),
       transform: [{ scale: 0.94 + 0.06 * p }],

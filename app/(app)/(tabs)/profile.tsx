@@ -5,7 +5,6 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   type ScrollViewInstance,
   StyleSheet,
@@ -27,7 +26,7 @@ import { Icon } from "../../../src/components/primitives/Icon";
 import { Pill } from "../../../src/components/primitives/Pill";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
-import { color, font } from "../../../src/theme/tokens";
+import { color, font, track } from "../../../src/theme/tokens";
 import {
   ICON_CHANGE_DEFERRED,
   resetAppIcon,
@@ -52,6 +51,8 @@ import {
   setAppIcon as savePrefIcon,
   setCalendarStyle as savePrefCalendarStyle,
 } from "../../../src/utils/profile-prefs";
+import { Tappable } from "../../../src/components/primitives/Tappable";
+import { pressScale } from "../../../src/theme/motion";
 
 export default function ProfileScreen() {
   const { user, isLocal, refreshUser, signOut, updateLocalName } = useAuth();
@@ -237,16 +238,18 @@ export default function ProfileScreen() {
                   </View>
                 </View>
               ) : (
-                <Pressable
+                <Tappable
+                  dim
+                  scaleTo={1}
                   onPress={() => setEditingName(true)}
                   hitSlop={10}
                   accessibilityRole="button"
                   accessibilityHint="Edit your name"
                 >
-                  <Text style={{ fontFamily: font.serif, fontSize: 32, color: color.ink, textAlign: "center" }}>
+                  <Text style={{ fontFamily: font.serif, fontSize: 32, letterSpacing: track(32), color: color.ink, textAlign: "center" }}>
                     {user?.name?.trim() || "Welcome"}
                   </Text>
-                </Pressable>
+                </Tappable>
               )}
               {isLocal ? (
                 <Pill tone="pale" leftIcon={<Icon name="Shield" size={12} color={color.forest} />}>
@@ -261,7 +264,7 @@ export default function ProfileScreen() {
 
             {/* Local: Sync to cloud CTA */}
             {isLocal ? (
-              <Pressable onPress={onSyncToCloud}>
+              <Tappable scaleTo={pressScale.card} onPress={onSyncToCloud}>
                 <GlassCard
                   variant="glassLight"
                   style={{
@@ -301,7 +304,7 @@ export default function ProfileScreen() {
                   </View>
                   <Icon name="ChevronRight" size={20} color={color.gray} />
                 </GlassCard>
-              </Pressable>
+              </Tappable>
             ) : null}
 
             {/* CARE */}

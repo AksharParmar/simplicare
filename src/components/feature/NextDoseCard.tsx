@@ -2,12 +2,13 @@ import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { usePressScale } from "../../hooks/usePressScale";
 import { pressScale } from "../../theme/motion";
-import { color, font } from "../../theme/tokens";
+import { color, font, track } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
 import { Check } from "../primitives/Check";
 import { GlassCard } from "../primitives/GlassCard";
 import { Icon } from "../primitives/Icon";
 import { SectionLabel } from "../primitives/SectionLabel";
+import { Tappable } from "../primitives/Tappable";
 
 type Props = {
   name: string;
@@ -52,6 +53,7 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
               style={{
                 fontFamily: font.serif,
                 fontSize: 22,
+                letterSpacing: track(22),
                 color: color.forest,
                 marginTop: 3,
               }}
@@ -81,7 +83,8 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
           {onTake ? (
             // Own pressable (Check has no label prop) so screen readers hear
             // what this does rather than an unnamed checkbox.
-            <Pressable
+            <Tappable
+              scaleTo={pressScale.icon}
               onPress={() => {
                 haptic.success();
                 onTake();
@@ -93,7 +96,7 @@ export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Prop
             >
               <Check done={false} size={40} />
               <Text style={{ fontFamily: font.medium, fontSize: 11, color: color.teal }}>Take</Text>
-            </Pressable>
+            </Tappable>
           ) : null}
         </GlassCard>
       </Pressable>
@@ -128,7 +131,7 @@ export function AllDoneCard({ count }: { count: number }) {
         <Icon name="Check" size={22} color="#fff" strokeWidth={2.6} />
       </View>
       <View style={{ flex: 1 }}>
-        <Text style={{ fontFamily: font.serif, fontSize: 22, color: color.forest }}>
+        <Text style={{ fontFamily: font.serif, fontSize: 22, letterSpacing: track(22), color: color.forest }}>
           All done for today
         </Text>
         <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 2 }}>

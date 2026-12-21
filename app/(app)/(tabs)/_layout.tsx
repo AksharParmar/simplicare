@@ -4,7 +4,11 @@
 // detail, settings and scan screens push over it full-screen.
 import { Tabs } from "expo-router";
 import { FloatingTabBar } from "../../../src/components/navigation/FloatingTabBar";
+import { appleSpring } from "../../../src/theme/motion";
 import { color } from "../../../src/theme/tokens";
+
+const { stiffness, damping, mass } = appleSpring(0.35, 1);
+const TAB_SPRING = { stiffness, damping, mass };
 
 export default function TabsLayout() {
   return (
@@ -12,9 +16,10 @@ export default function TabsLayout() {
       tabBar={(props) => <FloatingTabBar {...props} />}
       screenOptions={{
         headerShown: false,
-        // A short cross-fade with a slight lateral shift toward the new tab.
+        // A cross-fade with a slight lateral shift toward the new tab, on a
+        // critically damped spring (same physics as the tab bar's pill).
         animation: "shift",
-        transitionSpec: { animation: "timing", config: { duration: 220 } },
+        transitionSpec: { animation: "spring", config: TAB_SPRING },
         sceneStyle: { backgroundColor: color.screen },
       }}
     >

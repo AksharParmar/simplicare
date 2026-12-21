@@ -9,7 +9,7 @@ import { Button } from "../../src/components/primitives/Button";
 import { Field } from "../../src/components/primitives/Field";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { passwordError } from "../../src/utils/password";
 
 // Landing screen for the password-recovery deep link. The email link built by
@@ -63,7 +63,7 @@ export default function ResetPasswordScreen() {
 
             {!linkValid ? (
               <View style={{ marginTop: 30, gap: 16 }}>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
                   Link problem.
                 </Text>
                 <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a70 }}>
@@ -88,7 +88,7 @@ export default function ResetPasswordScreen() {
                 >
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
                   Password updated.
                 </Text>
                 <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
@@ -101,7 +101,7 @@ export default function ResetPasswordScreen() {
               </View>
             ) : (
               <>
-                <Text style={{ fontFamily: font.serif, fontSize: 38, color: "#fff", marginTop: 30 }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 38, letterSpacing: track(38), color: "#fff", marginTop: 30 }}>
                   Choose a new password.
                 </Text>
                 <View style={{ marginTop: 28, gap: 16 }}>

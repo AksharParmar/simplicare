@@ -9,7 +9,7 @@ import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { Button } from "../../src/components/primitives/Button";
 import { Icon } from "../../src/components/primitives/Icon";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 
 // Landing screen for the email-verification deep link. The email sent at sign-up
 // redirects here as simplicare…://verify-email?userId=…&secret=… — we complete
@@ -70,7 +70,7 @@ export default function VerifyEmailScreen() {
                 >
                   <Icon name="Check" size={32} color="#fff" strokeWidth={2.4} />
                 </View>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
                   Email verified.
                 </Text>
                 <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>
@@ -81,7 +81,7 @@ export default function VerifyEmailScreen() {
               </>
             ) : (
               <>
-                <Text style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}>
+                <Text style={{ fontFamily: font.serif, fontSize: 34, letterSpacing: track(34), color: "#fff" }}>
                   Link problem.
                 </Text>
                 <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72 }}>

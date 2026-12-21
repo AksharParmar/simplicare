@@ -1,17 +1,38 @@
 // Shared motion presets so every surface moves with the same physics.
 // Reanimated's springs/timings default to ReduceMotion.System, so these all
 // collapse to instant changes when the OS "Reduce Motion" setting is on.
-import { Easing, FadeInDown, type WithSpringConfig, type WithTimingConfig } from "react-native-reanimated";
+//
+// Springs are specified the way Apple's design talks do: a damping ratio
+// (1 = critically damped, no overshoot; < 1 bounces) and a response (seconds
+// to get most of the way to the target; not a duration). `appleSpring`
+// converts that pair into Reanimated's physical stiffness/damping with mass 1.
+// Default to damping 1; add bounce only when a gesture handed over momentum.
+import { Easing, FadeInDown, LinearTransition, type WithSpringConfig, type WithTimingConfig } from "react-native-reanimated";
+
+export function appleSpring(response: number, dampingRatio = 1): WithSpringConfig {
+  const stiffness = ((2 * Math.PI) / response) ** 2;
+  return { mass: 1, stiffness, damping: (4 * Math.PI * dampingRatio) / response };
+}
 
 export const spring = {
-  // Critically damped, quick: presses, toggles, segment thumbs, tab indicator.
-  snappy: { damping: 22, stiffness: 340, mass: 0.7 },
-  // Release after a press. Settles fast with a barely-there overshoot.
-  release: { damping: 16, stiffness: 260, mass: 0.7 },
-  // Sheets and dialogs entering.
-  sheet: { damping: 26, stiffness: 260, mass: 0.9 },
-  // Small celebratory pop (dose checked).
-  pop: { damping: 11, stiffness: 320, mass: 0.6 },
+  // Default UI spring: presses, toggles, segment thumbs, tab indicator.
+  snappy: appleSpring(0.3, 1),
+  // Release after a press. Same feel as the press itself: no bounce, the
+  // finger lifting didn't throw anything.
+  release: appleSpring(0.3, 1),
+  // Repositioning something across the screen (pages, panels).
+  move: appleSpring(0.4, 1),
+  // Sheets and dialogs presented by a tap.
+  sheet: appleSpring(0.35, 1),
+  // A sheet/drawer/card released from a drag: carries the finger's velocity,
+  // so a little overshoot reads as momentum (Apple's drawer: 0.8 / 0.3).
+  fling: appleSpring(0.3, 0.8),
+  // Small celebratory pop (dose checked) — the one deliberate bounce.
+  pop: appleSpring(0.28, 0.6),
+  // Something leaving the screen (sheet, dialog, toast, drawer). Slightly
+  // under-damped but clamped, so it moves like a spring yet stops dead at the
+  // edge, and the completion callback fires the moment it's gone.
+  dismiss: { ...appleSpring(0.32, 0.85), overshootClamping: true },
 } satisfies Record<string, WithSpringConfig>;
 
 export const timing = {
@@ -27,7 +48,42 @@ export const pressScale = {
   icon: 0.86,
 } as const;
 
+// Where a released gesture would come to rest, scroll-deceleration style
+// (Apple's projection from "Designing Fluid Interfaces"). Choose the snap
+// target nearest `position + project(velocity)`, not nearest the release point.
+// 0.998 ≈ normal scroll feel, 0.99 snappier.
+export function project(velocity: number, decelerationRate = 0.998): number {
+  "worklet";
+  return ((velocity / 1000) * decelerationRate) / (1 - decelerationRate);
+}
+
+// Progressive resistance past a boundary: the further the drag goes, the less
+// the content follows, instead of a hard stop. `dimension` is the size of the
+// draggable axis (the sheet's height, the page's width).
+export function rubberband(overshoot: number, dimension: number, constant = 0.55): number {
+  "worklet";
+  if (dimension <= 0) return 0;
+  const sign = overshoot < 0 ? -1 : 1;
+  const d = Math.abs(overshoot);
+  return (sign * (d * dimension * constant)) / (dimension + constant * d);
+}
+
+// Put an Apple-style spring on a Reanimated layout-animation builder
+// (entering/exiting/layout), e.g. `appleSpringify(LinearTransition.springify())`.
+type SpringBuilder<T> = { mass(v: number): T; stiffness(v: number): T; damping(v: number): T };
+export function appleSpringify<T extends SpringBuilder<T>>(builder: T, response = 0.35, dampingRatio = 1): T {
+  const c = appleSpring(response, dampingRatio);
+  return builder
+    .mass(1)
+    .stiffness(c.stiffness as number)
+    .damping(c.damping as number);
+}
+
+// Rows/fields reflowing when siblings appear or disappear.
+export const layoutSpring = () => appleSpringify(LinearTransition.springify());
+
 // Staggered spring entrance for stacked content (auth screens): item `i`
-// rises into place ~90ms after the one above it.
+// rises into place ~90ms after the one above it. Critically damped: content
+// appearing on its own has no momentum to overshoot with.
 export const enterUp = (i: number, base = 80) =>
-  FadeInDown.springify().damping(18).stiffness(160).mass(0.9).delay(base + i * 90);
+  appleSpringify(FadeInDown.springify(), 0.5).delay(base + i * 90);

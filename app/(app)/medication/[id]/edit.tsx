@@ -10,7 +10,7 @@ import {
   type TextInputInstance,
   View,
 } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition } from "react-native-reanimated";
+import Animated, { FadeIn, FadeOut } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { type Medication, toMedication } from "../../../../lib/api/medications";
 import { scheduleMedReminder } from "../../../../lib/notifications";
@@ -25,6 +25,7 @@ import { Field } from "../../../../src/components/primitives/Field";
 import { Icon } from "../../../../src/components/primitives/Icon";
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
 import { color, font } from "../../../../src/theme/tokens";
+import { layoutSpring } from "../../../../src/theme/motion";
 import { haptic } from "../../../../src/utils/haptics";
 import {
   hasDuplicateTimes,
@@ -34,7 +35,7 @@ import {
 } from "../../../../src/utils/time";
 
 // Conditional fields fade in/out while the fields below glide to make room.
-const layout = LinearTransition.springify().damping(24).stiffness(260);
+const layout = layoutSpring();
 const fieldIn = FadeIn.duration(200);
 const fieldOut = FadeOut.duration(120);
 

@@ -28,7 +28,7 @@ import { SectionLabel } from "../../../../src/components/primitives/SectionLabel
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
 import { usePressScale } from "../../../../src/hooks/usePressScale";
 import { pressScale, spring } from "../../../../src/theme/motion";
-import { color, font } from "../../../../src/theme/tokens";
+import { color, font, track } from "../../../../src/theme/tokens";
 import { haptic } from "../../../../src/utils/haptics";
 import { formatHHmmTo12h } from "../../../../src/utils/time";
 
@@ -238,6 +238,7 @@ export default function MedicationDetail() {
               style={{
                 fontFamily: font.serif,
                 fontSize: 34,
+                letterSpacing: track(34),
                 color: color.ink,
                 flex: 1,
                 lineHeight: 38,

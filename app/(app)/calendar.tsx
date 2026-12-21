@@ -17,13 +17,14 @@ import {
 } from "../../lib/api/medications";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
+import { SwipePager } from "../../src/components/feature/SwipePager";
 import { GlassCard } from "../../src/components/primitives/GlassCard";
 import { Icon } from "../../src/components/primitives/Icon";
 import { SectionLabel } from "../../src/components/primitives/SectionLabel";
 import { Skeleton } from "../../src/components/primitives/Skeleton";
 import { usePressScale } from "../../src/hooks/usePressScale";
 import { pressScale } from "../../src/theme/motion";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
 
 type DayCell = {
@@ -252,7 +253,7 @@ export default function CalendarScreen() {
             <Animated.Text
               key={month.format("YYYY-MM")}
               entering={FadeIn.duration(200)}
-              style={{ fontFamily: font.serif, fontSize: 26, color: color.ink }}
+              style={{ fontFamily: font.serif, fontSize: 26, letterSpacing: track(26), color: color.ink }}
             >
               {month.format("MMMM YYYY")}
             </Animated.Text>
@@ -283,22 +284,24 @@ export default function CalendarScreen() {
             {!shown ? (
               <Skeleton height={260} radius={16} style={{ marginTop: 8 }} />
             ) : (
-              <Animated.View
-                key={shown.month.format("YYYY-MM")}
-                entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}
-              >
-                {/* Dim on an inner view: an opacity style on the view that
-                    also runs the entering animation would fight it. */}
-                <View style={{ opacity: loading ? 0.45 : 1 }}>
-                  {weeks.map((wk, wi) => (
-                    <View key={wi} style={{ flexDirection: "row" }}>
-                      {wk.map((cell, ci) => (
-                        <Cell key={ci} cell={cell} />
-                      ))}
-                    </View>
-                  ))}
-                </View>
-              </Animated.View>
+              <SwipePager onPage={step}>
+                <Animated.View
+                  key={shown.month.format("YYYY-MM")}
+                  entering={(dir > 0 ? FadeInRight : FadeInLeft).duration(240)}
+                >
+                  {/* Dim on an inner view: an opacity style on the view that
+                      also runs the entering animation would fight it. */}
+                  <View style={{ opacity: loading ? 0.45 : 1 }}>
+                    {weeks.map((wk, wi) => (
+                      <View key={wi} style={{ flexDirection: "row" }}>
+                        {wk.map((cell, ci) => (
+                          <Cell key={ci} cell={cell} />
+                        ))}
+                      </View>
+                    ))}
+                  </View>
+                </Animated.View>
+              </SwipePager>
             )}
           </GlassCard>
 
@@ -392,7 +395,7 @@ export default function CalendarScreen() {
           <View style={{ marginTop: 18 }}>
             <SectionLabel style={{ paddingTop: 0 }}>Summary</SectionLabel>
             <View style={styles.summary}>
-              <Text style={{ fontFamily: font.serif, fontSize: 28, color: color.forest }}>
+              <Text style={{ fontFamily: font.serif, fontSize: 28, letterSpacing: track(28), color: color.forest }}>
                 {takenThisMonth}
               </Text>
               <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 4 }}>

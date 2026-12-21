@@ -9,7 +9,7 @@ import { AnimatedModal, type CloseModal } from "../src/components/layout/Animate
 import { Button } from "../src/components/primitives/Button";
 import { GlassCard } from "../src/components/primitives/GlassCard";
 import { Icon } from "../src/components/primitives/Icon";
-import { color, font } from "../src/theme/tokens";
+import { color, font, track } from "../src/theme/tokens";
 import { haptic } from "../src/utils/haptics";
 
 type NavState = { index?: number; routes: NavRoute[] };
@@ -93,7 +93,7 @@ export default function DeleteMedication() {
               <Icon name="Trash2" size={26} color={color.danger} />
             </View>
             <Text
-              style={{ fontFamily: font.serif, fontSize: 23, color: color.ink, textAlign: "center" }}
+              style={{ fontFamily: font.serif, fontSize: 23, letterSpacing: track(23), color: color.ink, textAlign: "center" }}
             >
               Remove {params.name ?? "this medication"}?
             </Text>
