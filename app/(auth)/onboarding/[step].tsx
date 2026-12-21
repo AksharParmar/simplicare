@@ -1,9 +1,13 @@
-// 3-slide intro as one swipeable pager; the final slide requests notification
-// permission. The `step` param (1-3) picks the starting slide so deep links to
-// /onboarding/2 etc. still land on the right page.
+// Onboarding: three pages, one decision each, no typing.
+//   1. What matters most? (one tap; shapes the next page's copy)
+//   2. Turn on reminders (OS notification prompt)
+//   3. Start: on this device, create an account, or sign in
+// Pages advance by answering, not by swiping, so nobody lands on a page
+// without having answered the one before. The `step` param (1-3) picks the
+// starting page so deep links to /onboarding/2 etc. still work.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { type ReactNode, useCallback, useRef, useState } from "react";
-import { Pressable, Text, useWindowDimensions, View } from "react-native";
+import { Image, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import Animated, {
   Extrapolation,
   FadeIn,
@@ -18,24 +22,30 @@ import Animated, {
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { useAuth } from "../../../lib/auth-context";
 import { requestPermissions } from "../../../lib/notifications";
+import { LegalFooter } from "../../../src/components/feature/LegalFooter";
 import { ForestBackground } from "../../../src/components/layout/ForestBackground";
 import { Button } from "../../../src/components/primitives/Button";
 import { GlassCard } from "../../../src/components/primitives/GlassCard";
+import { GlassPill } from "../../../src/components/primitives/GlassPill";
 import { Icon, type IconName } from "../../../src/components/primitives/Icon";
-import { Pill } from "../../../src/components/primitives/Pill";
-import { color, font } from "../../../src/theme/tokens";
+import { Tappable } from "../../../src/components/primitives/Tappable";
+import { pressScale } from "../../../src/theme/motion";
+import { color, font, radius, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
 
 const TOTAL = 3;
 const DOT = 7;
 const DOT_ACTIVE = 22;
+// Long enough to see the chosen answer light up before the page moves on.
+const ANSWER_ADVANCE_MS = 280;
 
-// Staggered first-show entrance for the pieces of a slide.
+// Staggered first-show entrance for the pieces of a page.
 const rise = (i: number) => FadeInDown.duration(420).delay(120 + i * 90);
 
 // One pagination dot. Width and colour follow the scroll position continuously,
-// so the active pill stretches across as you drag rather than jumping on release.
+// so the active pill stretches across as the page slides.
 function Dot({ index, progress }: { index: number; progress: SharedValue<number> }) {
   const style = useAnimatedStyle(() => {
     const input = [index - 1, index, index + 1];
@@ -61,18 +71,20 @@ function Dots({ progress }: { progress: SharedValue<number> }) {
   );
 }
 
-// A full-width page whose content drifts and fades slightly against the swipe,
-// giving the pager a touch of depth.
+// A full-width page whose content drifts and fades slightly against the slide,
+// giving the pager a touch of depth. `actions` sit pinned to the bottom.
 function Page({
   index,
   progress,
   width,
   children,
+  actions,
 }: {
   index: number;
   progress: SharedValue<number>;
   width: number;
   children: ReactNode;
+  actions?: ReactNode;
 }) {
   const style = useAnimatedStyle(() => {
     const input = [index - 1, index, index + 1];
@@ -92,22 +104,160 @@ function Page({
   });
   return (
     <View style={{ width, paddingHorizontal: 26 }}>
-      <Animated.View style={[{ flex: 1, justifyContent: "center", gap: 26 }, style]}>
-        {children}
+      <Animated.View style={[{ flex: 1 }, style]}>
+        <View style={{ flex: 1, justifyContent: "center", gap: 26 }}>{children}</View>
+        {actions ? <View style={{ gap: 12 }}>{actions}</View> : null}
       </Animated.View>
     </View>
   );
 }
 
-const STEPS: { icon: IconName; title: string; desc: string }[] = [
-  { icon: "Plus", title: "Add your medications", desc: "Name, dose and time — once." },
-  { icon: "Bell", title: "Get gentle reminders", desc: "We nudge you when it's time." },
-  { icon: "Check", title: "Check them off", desc: "Tap to mark each dose taken." },
+function Title({ children }: { children: ReactNode }) {
+  return (
+    <Text style={{ fontFamily: font.serif, fontSize: 36, letterSpacing: track(36), color: "#fff", lineHeight: 40 }}>
+      {children}
+    </Text>
+  );
+}
+
+function Accent({ children }: { children: ReactNode }) {
+  return <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>{children}</Text>;
+}
+
+function Subtitle({ children }: { children: ReactNode }) {
+  return (
+    <Text style={{ fontFamily: font.light, fontSize: 16, color: color.whiteAlpha.a72, marginTop: 12, lineHeight: 22 }}>
+      {children}
+    </Text>
+  );
+}
+
+function TextLink({ children, onPress }: { children: string; onPress: () => void }) {
+  return (
+    <Tappable dim scaleTo={1} onPress={onPress} hitSlop={8} accessibilityRole="button">
+      <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60, textAlign: "center" }}>
+        {children}
+      </Text>
+    </Tappable>
+  );
+}
+
+type Goal = "never-miss" | "juggle" | "streak";
+
+const GOALS: { id: Goal; icon: IconName; label: string }[] = [
+  { id: "never-miss", icon: "Bell", label: "Never missing a dose" },
+  { id: "juggle", icon: "Pill", label: "Keeping several meds straight" },
+  { id: "streak", icon: "Flame", label: "Staying consistent long-term" },
 ];
+
+// Page 2's promise, in the words of the goal they picked.
+const REMINDER_TITLE: Record<Goal, ReactNode> = {
+  "never-miss": (
+    <>
+      We&apos;ll make sure you <Accent>never miss</Accent> one.
+    </>
+  ),
+  juggle: (
+    <>
+      Every med, <Accent>right on time</Accent>.
+    </>
+  ),
+  streak: (
+    <>
+      Build a streak <Accent>that lasts</Accent>.
+    </>
+  ),
+};
+
+function GoalOption({
+  icon,
+  label,
+  selected,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  selected: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Tappable
+      scaleTo={pressScale.card}
+      onPress={onPress}
+      accessibilityRole="radio"
+      accessibilityState={{ selected }}
+    >
+      <GlassCard
+        variant="glass"
+        style={{
+          padding: 18,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 14,
+        }}
+      >
+        {/* GlassCard paints its own fill and border over any passed in, so the
+            selected tint is a layer of its own. */}
+        {selected ? (
+          <Animated.View
+            entering={FadeIn.duration(160)}
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                borderRadius: radius.card,
+                borderWidth: 1.5,
+                borderColor: color.sage,
+                backgroundColor: "rgba(93,202,165,0.18)",
+              },
+            ]}
+          />
+        ) : null}
+        <View
+          style={{
+            width: 42,
+            height: 42,
+            borderRadius: 12,
+            backgroundColor: selected ? color.sage : color.whiteAlpha.a14,
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <Icon name={icon} size={20} color="#fff" />
+        </View>
+        <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 16, color: "#fff" }}>{label}</Text>
+        {selected ? <Icon name="Check" size={20} color={color.sage} strokeWidth={2.4} /> : null}
+      </GlassCard>
+    </Tappable>
+  );
+}
+
+// What a reminder will look like: the outcome, rather than a bell icon.
+function ReminderPreview() {
+  return (
+    <GlassCard variant="glass" style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
+      <Image
+        source={require("../../../assets/images/icon.png")}
+        style={{ width: 38, height: 38, borderRadius: 9 }}
+        accessibilityIgnoresInvertColors
+      />
+      <View style={{ flex: 1 }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+          <Text style={{ fontFamily: font.medium, fontSize: 14, color: "#fff" }}>Time for your medication</Text>
+          <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.whiteAlpha.a60 }}>now</Text>
+        </View>
+        <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a80, marginTop: 2 }}>
+          Metformin · 500 mg
+        </Text>
+      </View>
+    </GlassCard>
+  );
+}
 
 export default function OnboardingScreen() {
   const params = useLocalSearchParams<{ step: string }>();
   const router = useRouter();
+  const { useLocal } = useAuth();
   const { width } = useWindowDimensions();
   const initialStep = Number(params.step ?? "1");
   // 0-based page index the pager opens on (route param is 1-based).
@@ -118,6 +268,8 @@ export default function OnboardingScreen() {
   const progress = useSharedValue(initialPage);
   const lastPage = useSharedValue(initialPage);
   const [page, setPage] = useState(initialPage);
+  const [goal, setGoal] = useState<Goal | null>(null);
+  const [starting, setStarting] = useState(false);
   const positioned = useRef(false);
   const isLast = page === TOTAL - 1;
 
@@ -143,22 +295,36 @@ export default function OnboardingScreen() {
     scrollRef.current?.scrollTo({ x: i * width, animated: true });
   };
 
-  const finish = () => router.replace("/(auth)/sign-up" as never);
-
-  const goNext = () => {
-    if (page < TOTAL - 1) scrollToPage(page + 1);
-    else finish();
+  const onPickGoal = (g: Goal) => {
+    setGoal(g);
+    setTimeout(() => scrollToPage(1), ANSWER_ADVANCE_MS);
   };
 
-  // Slide 3's primary button: actually fire the OS notification-permission
-  // prompt (iOS + Android 13+) before continuing. "Not now" just skips it.
+  // Fires the OS notification prompt (iOS + Android 13+), then moves on
+  // whatever the answer. "Not now" just moves on.
   const onAllowNotifications = async () => {
     try {
       await requestPermissions();
     } catch {
       /* denied or unavailable — continue regardless */
     }
-    finish();
+    scrollToPage(2);
+  };
+
+  // Local-first: the default is no account at all. A name can be added later
+  // from the You tab.
+  const onStartOnDevice = async () => {
+    if (starting) return;
+    setStarting(true);
+    try {
+      // useLocal is a context method (enters local/guest mode), not a React hook.
+      // eslint-disable-next-line react-hooks/rules-of-hooks
+      await useLocal();
+      // Navigate explicitly — the NavGate doesn't move local users out of (auth).
+      router.replace("/(app)/home" as never);
+    } finally {
+      setStarting(false);
+    }
   };
 
   const goBack = () => {
@@ -167,17 +333,10 @@ export default function OnboardingScreen() {
     else router.replace("/(auth)/splash" as never);
   };
 
-  // "Not now" only belongs to the last slide. It stays mounted (so the footer
-  // height — and with it the slide layout — never jumps) and fades in with
-  // the swipe onto that slide.
-  const notNowStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(progress.value, [TOTAL - 2, TOTAL - 1], [0, 1], Extrapolation.CLAMP),
-  }));
-
   return (
     <ForestBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
-        <View style={{ flex: 1, paddingTop: 12, paddingBottom: 32 }}>
+        <View style={{ flex: 1, paddingTop: 12, paddingBottom: 24 }}>
           <Animated.View
             entering={FadeIn.duration(300)}
             style={{
@@ -188,26 +347,38 @@ export default function OnboardingScreen() {
               paddingHorizontal: 26,
             }}
           >
-            <Pressable
+            <Tappable
+              scaleTo={pressScale.icon}
               onPress={goBack}
               hitSlop={8}
-              style={{ marginLeft: -6 }}
+              style={{ marginLeft: -6, width: 44 }}
               accessibilityRole="button"
               accessibilityLabel="Back"
             >
               <Icon name="ChevronLeft" size={26} color="#FFFFFF" />
-            </Pressable>
-            <Pressable onPress={finish} hitSlop={8} accessibilityRole="button">
-              <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60 }}>
-                Skip
-              </Text>
-            </Pressable>
+            </Tappable>
+            <Dots progress={progress} />
+            {/* Stays mounted on the last page (hidden) so the dots stay centred. */}
+            <View style={{ width: 44, alignItems: "flex-end", opacity: isLast ? 0 : 1 }}>
+              <Tappable
+                dim
+                scaleTo={1}
+                onPress={() => scrollToPage(TOTAL - 1)}
+                hitSlop={8}
+                disabled={isLast}
+                accessibilityRole="button"
+                accessibilityElementsHidden={isLast}
+              >
+                <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a60 }}>Skip</Text>
+              </Tappable>
+            </View>
           </Animated.View>
 
           <Animated.ScrollView
             ref={scrollRef}
             horizontal
             pagingEnabled
+            scrollEnabled={false}
             bounces={false}
             showsHorizontalScrollIndicator={false}
             scrollEventThrottle={16}
@@ -224,163 +395,86 @@ export default function OnboardingScreen() {
           >
             <Page index={0} progress={progress} width={width}>
               <Animated.View entering={rise(0)}>
-                <GlassCard
-                  variant="glass"
-                  style={{ padding: 30, alignItems: "center", gap: 18 }}
-                >
-                  <View
-                    style={{
-                      width: 96,
-                      height: 96,
-                      borderRadius: 26,
-                      backgroundColor: color.whiteAlpha.a14,
-                      borderWidth: 1,
-                      borderColor: color.whiteAlpha.a25,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Icon name="Pill" size={48} color="#fff" strokeWidth={1.6} />
-                  </View>
-                  <Pill tone="glass">Today · 4 doses</Pill>
-                </GlassCard>
+                <Title>
+                  What matters <Accent>most</Accent> to you?
+                </Title>
+                <Subtitle>Pick one.</Subtitle>
               </Animated.View>
-              <View>
-                <Animated.Text
-                  entering={rise(1)}
-                  style={{ fontFamily: font.serif, fontSize: 34, color: "#fff", lineHeight: 38 }}
-                >
-                  Your medications,{"\n"}
-                  <Text style={{ fontFamily: font.serifItalic, color: color.sage }}>organized</Text>.
-                </Animated.Text>
-                <Animated.Text
-                  entering={rise(2)}
-                  style={{
-                    fontFamily: font.light,
-                    fontSize: 16,
-                    color: color.whiteAlpha.a72,
-                    marginTop: 12,
-                  }}
-                >
-                  Every dose, every day — in one calm place.
-                </Animated.Text>
-              </View>
-            </Page>
-
-            <Page index={1} progress={progress} width={width}>
-              <Animated.Text
-                entering={rise(0)}
-                style={{ fontFamily: font.serif, fontSize: 34, color: "#fff" }}
-              >
-                How it works.
-              </Animated.Text>
-              <View style={{ gap: 14 }}>
-                {STEPS.map((s, i) => (
-                  <Animated.View key={s.title} entering={rise(i + 1)}>
-                    <GlassCard
-                      variant="glass"
-                      style={{ padding: 18, flexDirection: "row", alignItems: "center", gap: 14 }}
-                    >
-                      <View
-                        style={{
-                          width: 46,
-                          height: 46,
-                          borderRadius: 13,
-                          backgroundColor: color.teal,
-                          alignItems: "center",
-                          justifyContent: "center",
-                        }}
-                      >
-                        <Icon name={s.icon} size={22} color="#fff" />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontFamily: font.medium, fontSize: 16, color: "#fff" }}>
-                          {s.title}
-                        </Text>
-                        <Text
-                          style={{
-                            fontFamily: font.regular,
-                            fontSize: 13,
-                            color: color.whiteAlpha.a66,
-                          }}
-                        >
-                          {s.desc}
-                        </Text>
-                      </View>
-                    </GlassCard>
+              <View style={{ gap: 12 }} accessibilityRole="radiogroup">
+                {GOALS.map((g, i) => (
+                  <Animated.View key={g.id} entering={rise(i + 1)}>
+                    <GoalOption
+                      icon={g.icon}
+                      label={g.label}
+                      selected={goal === g.id}
+                      onPress={() => onPickGoal(g.id)}
+                    />
                   </Animated.View>
                 ))}
               </View>
             </Page>
 
-            <Page index={2} progress={progress} width={width}>
-              <Animated.View entering={rise(0)}>
-                <GlassCard
-                  variant="glass"
-                  style={{ padding: 30, alignItems: "center", gap: 16 }}
-                >
-                  <View
-                    style={{
-                      width: 84,
-                      height: 84,
-                      borderRadius: 42,
-                      backgroundColor: color.whiteAlpha.a14,
-                      borderWidth: 1,
-                      borderColor: color.whiteAlpha.a25,
-                      alignItems: "center",
-                      justifyContent: "center",
-                    }}
-                  >
-                    <Icon name="Bell" size={40} color="#fff" strokeWidth={1.6} />
-                  </View>
-                  <Text style={{ fontFamily: font.serif, fontSize: 28, color: "#fff" }}>
-                    Stay on schedule.
-                  </Text>
-                  <Text
-                    style={{
-                      fontFamily: font.light,
-                      fontSize: 15,
-                      color: color.whiteAlpha.a72,
-                      textAlign: "center",
-                    }}
-                  >
-                    Allow notifications so we can remind you the moment a dose is due.
-                  </Text>
-                </GlassCard>
-              </Animated.View>
+            <Page
+              index={1}
+              progress={progress}
+              width={width}
+              actions={
+                <>
+                  <Button onPress={onAllowNotifications}>Turn on reminders</Button>
+                  <TextLink onPress={() => scrollToPage(2)}>Not now</TextLink>
+                </>
+              }
+            >
+              <ReminderPreview />
+              <View>
+                <Title>{REMINDER_TITLE[goal ?? "never-miss"]}</Title>
+                <Subtitle>Turn on reminders and we&apos;ll nudge you the moment a dose is due.</Subtitle>
+              </View>
+            </Page>
+
+            <Page
+              index={2}
+              progress={progress}
+              width={width}
+              actions={
+                <>
+                  <Button onPress={onStartOnDevice} loading={starting}>
+                    Start using SimpliCare
+                  </Button>
+                  <GlassPill onPress={() => router.push("/(auth)/sign-up" as never)}>
+                    Create an account to sync
+                  </GlassPill>
+                  <TextLink onPress={() => router.push("/(auth)/sign-in" as never)}>
+                    I already have an account
+                  </TextLink>
+                  <LegalFooter consent style={{ marginTop: 4 }} />
+                </>
+              }
+            >
+              <View
+                style={{
+                  width: 72,
+                  height: 72,
+                  borderRadius: 22,
+                  backgroundColor: color.whiteAlpha.a14,
+                  borderWidth: 1,
+                  borderColor: color.whiteAlpha.a25,
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <Icon name="Shield" size={34} color="#fff" strokeWidth={1.6} />
+              </View>
+              <View>
+                <Title>
+                  You&apos;re <Accent>all set</Accent>.
+                </Title>
+                <Subtitle>
+                  Your meds stay private on this phone. No account needed — add one anytime to back up and sync.
+                </Subtitle>
+              </View>
             </Page>
           </Animated.ScrollView>
-
-          <Animated.View entering={rise(3)} style={{ gap: 18, paddingHorizontal: 26 }}>
-            <Dots progress={progress} />
-            <View style={{ gap: 12 }}>
-              {/* Keyed so the label cross-fades when the last slide arrives. */}
-              <Animated.View key={isLast ? "allow" : "continue"} entering={FadeIn.duration(220)}>
-                {isLast ? (
-                  <Button onPress={onAllowNotifications}>Allow notifications</Button>
-                ) : (
-                  // The page change fires its own selection haptic.
-                  <Button onPress={goNext} haptic={null}>
-                    Continue
-                  </Button>
-                )}
-              </Animated.View>
-              <Animated.View style={notNowStyle} pointerEvents={isLast ? "auto" : "none"}>
-                <Pressable onPress={finish} hitSlop={8} disabled={!isLast} accessibilityRole="button">
-                  <Text
-                    style={{
-                      fontFamily: font.regular,
-                      fontSize: 14,
-                      color: color.whiteAlpha.a60,
-                      textAlign: "center",
-                    }}
-                  >
-                    Not now
-                  </Text>
-                </Pressable>
-              </Animated.View>
-            </View>
-          </Animated.View>
         </View>
       </SafeAreaView>
     </ForestBackground>

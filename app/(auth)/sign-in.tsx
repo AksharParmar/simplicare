@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   type TextInputInstance,
@@ -21,15 +20,16 @@ import { Field, FormError } from "../../src/components/primitives/Field";
 import { GlassPill } from "../../src/components/primitives/GlassPill";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { enterUp } from "../../src/theme/motion";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
+import { Tappable } from "../../src/components/primitives/Tappable";
 
 // Basic RFC-ish email shape check — catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInScreen() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, useLocal } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -94,6 +94,7 @@ export default function SignInScreen() {
               style={{
                 fontFamily: font.serif,
                 fontSize: 40,
+                letterSpacing: track(40),
                 color: "#fff",
                 marginTop: 30,
                 lineHeight: 41,
@@ -144,7 +145,9 @@ export default function SignInScreen() {
                   returnKeyType="go"
                   onSubmitEditing={onSubmit}
                 />
-                <Pressable
+                <Tappable
+                  dim
+                  scaleTo={1}
                   onPress={() => router.push("/(auth)/forgot-password" as never)}
                   hitSlop={6}
                   accessibilityRole="link"
@@ -153,7 +156,7 @@ export default function SignInScreen() {
                   <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.sage }}>
                     Forgot password?
                   </Text>
-                </Pressable>
+                </Tappable>
               </Animated.View>
 
               {/* Reserves its lines, so the buttons below never jump. */}
@@ -182,8 +185,15 @@ export default function SignInScreen() {
               </Animated.View>
 
               <Animated.View entering={FadeIn.duration(400).delay(600)}>
-                <Pressable
-                  onPress={() => router.replace("/(auth)/local-setup" as never)}
+                <Tappable
+                  dim
+                  scaleTo={1}
+                  onPress={async () => {
+                    // Guest mode needs no setup; a name can be added later.
+                    // eslint-disable-next-line react-hooks/rules-of-hooks
+                    await useLocal();
+                    router.replace("/(app)/home" as never);
+                  }}
                   hitSlop={6}
                   accessibilityRole="link"
                 >
@@ -197,7 +207,7 @@ export default function SignInScreen() {
                   >
                     or use without an account
                   </Text>
-                </Pressable>
+                </Tappable>
               </Animated.View>
             </View>
 

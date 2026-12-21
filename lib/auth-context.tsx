@@ -38,10 +38,11 @@ type AuthContextType = {
   user: AppUser | null;
   isLocal: boolean;
   isLoadingUser: boolean;
-  signUp: (params: { email: string; password: string; name: string }) => Promise<SignUpResult>;
+  signUp: (params: { email: string; password: string; name?: string }) => Promise<SignUpResult>;
   signIn: (email: string, password: string) => Promise<string | null>;
   signInWithProvider: (provider: SocialProvider) => Promise<SocialSignInResult>;
-  useLocal: (name: string) => Promise<void>;
+  // Name is optional: onboarding doesn't ask for one; it can be set later.
+  useLocal: (name?: string) => Promise<void>;
   signOut: () => Promise<void>;
   deleteAccount: () => Promise<string | null>;
   refreshUser: () => Promise<void>;
@@ -130,7 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const e = email.trim().toLowerCase();
       // Passwords are used exactly as typed — never trimmed.
       const p = password;
-      const n = name.trim();
+      const n = (name ?? "").trim();
       await account.create(ID.unique(), e, p, n || undefined);
       await account.createEmailPasswordSession(e, p);
       const me = await account.get();
@@ -221,8 +222,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   };
 
-  const useLocal: AuthContextType["useLocal"] = async (name) => {
-    const trimmed = name.trim() || "Friend";
+  const useLocal: AuthContextType["useLocal"] = async (name = "") => {
+    const trimmed = name.trim();
     await storage.set<AuthMode>(KEY_AUTH_MODE, "local");
     await storage.set<string>(KEY_LOCAL_NAME, trimmed);
     setUser({ kind: "local", id: "local", name: trimmed });

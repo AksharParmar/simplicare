@@ -4,7 +4,6 @@ import { useRef, useState } from "react";
 import {
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   Text,
   type TextInputInstance,
@@ -21,9 +20,10 @@ import { Field, FormError } from "../../src/components/primitives/Field";
 import { GlassPill } from "../../src/components/primitives/GlassPill";
 import { Wordmark } from "../../src/components/primitives/Wordmark";
 import { enterUp } from "../../src/theme/motion";
-import { color, font } from "../../src/theme/tokens";
+import { color, font, track } from "../../src/theme/tokens";
 import { haptic } from "../../src/utils/haptics";
 import { passwordError } from "../../src/utils/password";
+import { Tappable } from "../../src/components/primitives/Tappable";
 
 // Basic RFC-ish email shape check — catches typos/junk without being strict.
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -32,17 +32,15 @@ export default function SignUpScreen() {
   const router = useRouter();
   const { signUp, sendEmailVerification, user } = useAuth();
 
-  // A guest upgrading to an account already told us their name ("Friend" is
-  // the placeholder used when they skipped it).
-  const [name, setName] = useState(() =>
-    user?.kind === "local" && user.name !== "Friend" ? user.name : ""
-  );
+  // Sign-up doesn't ask for a name (it can be set later from the You tab), but
+  // a guest upgrading who already gave one keeps it. "Friend" was the old
+  // placeholder for guests who skipped it.
+  const guestName = user?.kind === "local" && user.name !== "Friend" ? user.name : "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const nameRef = useRef<TextInputInstance>(null);
   const emailRef = useRef<TextInputInstance>(null);
   const passwordRef = useRef<TextInputInstance>(null);
   const confirmRef = useRef<TextInputInstance>(null);
@@ -67,14 +65,13 @@ export default function SignUpScreen() {
     if (submitting) return;
     setError(null);
     const e = email.trim();
-    if (!name.trim()) return invalid("Please enter your name.", nameRef);
     if (!EMAIL_RE.test(e)) return invalid("Please enter a valid email address.", emailRef);
     const pwErr = passwordError(password);
     if (pwErr) return invalid(pwErr, passwordRef);
     if (password !== confirm) return invalid("Passwords don't match.", confirmRef);
 
     setSubmitting(true);
-    const res = await signUp({ email: e, password, name });
+    const res = await signUp({ email: e, password, name: guestName });
     if (res.error) {
       setSubmitting(false);
       fail(res.error);
@@ -122,6 +119,7 @@ export default function SignUpScreen() {
               style={{
                 fontFamily: font.serif,
                 fontSize: 40,
+                letterSpacing: track(40),
                 color: "#fff",
                 marginTop: 30,
                 lineHeight: 41,
@@ -145,22 +143,6 @@ export default function SignUpScreen() {
               <Animated.View entering={enterUp(3)}>
                 <Field
                   glass
-                  label="Full name"
-                  value={name}
-                  onChangeText={edited(setName)}
-                  placeholder="Your name"
-                  autoCapitalize="words"
-                  textContentType="name"
-                  autoComplete="name"
-                  inputRef={nameRef}
-                  returnKeyType="next"
-                  submitBehavior="submit"
-                  onSubmitEditing={() => emailRef.current?.focus()}
-                />
-              </Animated.View>
-              <Animated.View entering={enterUp(4)}>
-                <Field
-                  glass
                   label="Email address"
                   value={email}
                   onChangeText={edited(setEmail)}
@@ -174,7 +156,7 @@ export default function SignUpScreen() {
                   onSubmitEditing={() => passwordRef.current?.focus()}
                 />
               </Animated.View>
-              <Animated.View entering={enterUp(5)}>
+              <Animated.View entering={enterUp(4)}>
                 <Field
                   glass
                   label="Password"
@@ -190,7 +172,7 @@ export default function SignUpScreen() {
                   onSubmitEditing={() => confirmRef.current?.focus()}
                 />
               </Animated.View>
-              <Animated.View entering={enterUp(6)}>
+              <Animated.View entering={enterUp(5)}>
                 <Field
                   glass
                   label="Confirm password"
@@ -209,13 +191,13 @@ export default function SignUpScreen() {
               {/* Reserves its lines, so the buttons below never jump. */}
               <FormError glass message={error} />
 
-              <Animated.View entering={enterUp(7)} style={{ marginTop: 4 }}>
+              <Animated.View entering={enterUp(6)} style={{ marginTop: 4 }}>
                 <GlassPill tone="light" onPress={onSubmit} loading={submitting}>
                   Create account
                 </GlassPill>
               </Animated.View>
 
-              <Animated.View entering={enterUp(8)} style={{ gap: 10 }}>
+              <Animated.View entering={enterUp(7)} style={{ gap: 10 }}>
                 <OrDivider />
                 <SocialAuthButtons
                   onStart={() => setError(null)}
@@ -243,7 +225,9 @@ export default function SignUpScreen() {
                 <Text style={{ fontFamily: font.regular, fontSize: 14, color: color.whiteAlpha.a70 }}>
                   Already have an account?{" "}
                 </Text>
-                <Pressable
+                <Tappable
+                  dim
+                  scaleTo={1}
                   onPress={() => router.replace("/(auth)/sign-in" as never)}
                   hitSlop={6}
                   accessibilityRole="link"
@@ -251,7 +235,7 @@ export default function SignUpScreen() {
                   <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.sage }}>
                     Sign in
                   </Text>
-                </Pressable>
+                </Tappable>
               </Animated.View>
             </View>
 
