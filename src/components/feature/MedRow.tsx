@@ -11,12 +11,19 @@ type Props = {
   timeLabel: string;
   dose: string;
   taken: boolean;
+  // Time has passed and it isn't taken yet.
+  late?: boolean;
   first?: boolean;
   onToggle: () => void;
   onOpen?: () => void;
 };
 
-export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }: Props) {
+export function MedRow({ name, timeLabel, dose, taken, late, first, onToggle, onOpen }: Props) {
+  const toggle = () => {
+    if (taken) haptic.light();
+    else haptic.success();
+    onToggle();
+  };
   return (
     <View
       style={{
@@ -28,19 +35,21 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
         borderTopColor: "rgba(0,0,0,0.06)",
       }}
     >
-      {/* Our own pressable around a display-only Check, so the toggle can carry
-          a label (Check has no label prop). Same haptics as Check's own. */}
+      {/* The checkbox is the row's one screen-reader stop: it reads the whole
+          dose with its state, toggles on double-tap, and offers "Open details"
+          as an action, instead of three stops per row. */}
       <Tappable
         scaleTo={pressScale.icon}
-        onPress={() => {
-          if (taken) haptic.light();
-          else haptic.success();
-          onToggle();
-        }}
+        onPress={toggle}
         hitSlop={10}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: taken }}
-        accessibilityLabel={`Mark ${name} ${timeLabel} dose ${taken ? "not taken" : "taken"}`}
+        accessibilityLabel={`${name}, ${dose}, ${timeLabel}${late ? ", late" : ""}`}
+        accessibilityActions={onOpen ? [{ name: "activate" }, { name: "open", label: "Open details" }] : undefined}
+        onAccessibilityAction={(e) => {
+          if (e.nativeEvent.actionName === "open") onOpen?.();
+          else toggle();
+        }}
       >
         <Check done={taken} />
       </Tappable>
@@ -49,9 +58,8 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
         scaleTo={1}
         onPress={onOpen}
         disabled={!onOpen}
-        accessibilityRole="button"
-        accessibilityLabel={`${name}, ${timeLabel}, ${dose}${taken ? ", taken" : ""}`}
-        accessibilityHint={onOpen ? "Opens medication details" : undefined}
+        accessible={false}
+        importantForAccessibility="no-hide-descendants"
         style={{ flex: 1, flexDirection: "column", gap: 2 }}
       >
         <Text
@@ -61,13 +69,14 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
             color: taken ? color.gray : color.ink,
             textDecorationLine: taken ? "line-through" : "none",
           }}
-          numberOfLines={1}
+          numberOfLines={2}
         >
           {name}
         </Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }} numberOfLines={1}>
+        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, fontVariant: ["tabular-nums"] }}>
           {timeLabel} · {dose}
           {taken ? " · Taken" : ""}
+          {late ? <Text style={{ color: color.danger }}> · Late</Text> : null}
         </Text>
       </Tappable>
       {onOpen ? (
@@ -76,8 +85,8 @@ export function MedRow({ name, timeLabel, dose, taken, first, onToggle, onOpen }
           onPress={onOpen}
           hitSlop={10}
           style={{ padding: 4 }}
-          accessibilityRole="button"
-          accessibilityLabel={`${name} details`}
+          accessible={false}
+          importantForAccessibility="no-hide-descendants"
         >
           <Icon name="ChevronRight" size={18} color="#C9C8C2" />
         </Tappable>

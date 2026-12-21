@@ -84,7 +84,7 @@ export function Field({
 
   const labelColor = glass ? color.whiteAlpha.a70 : color.gray;
   const textColor = glass ? "#FFFFFF" : color.ink;
-  const placeholderColor = glass ? color.whiteAlpha.a60 : "#9A9890";
+  const placeholderColor = glass ? color.whiteAlpha.a60 : color.placeholder;
 
   // Glass fields frost the background (real blur on iOS; Android's BlurView
   // ignores rounded clipping, so it gets a denser tint) and focus in sage, which

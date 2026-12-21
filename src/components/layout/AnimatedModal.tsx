@@ -12,6 +12,7 @@
 import { useRouter } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useMemo } from "react";
 import {
+  Alert,
   BackHandler,
   type LayoutChangeEvent,
   Pressable,
@@ -37,6 +38,8 @@ export type CloseModal = (then?: () => void) => void;
 type Render = {
   // Plays the exit, then runs `then` (default: router.back()).
   close: CloseModal;
+  // A user's own "close" (X / Cancel): asks first when `dirty`, then closes.
+  requestClose: () => void;
   // Sheet only: wrap the grabber/header in <GestureDetector gesture={dragGesture}>
   // so it can be dragged down to dismiss (kept off the scrolling body).
   dragGesture: PanGesture;
@@ -47,6 +50,10 @@ type Props = {
   children: (r: Render) => ReactNode;
   // Blocks backdrop/back/drag dismissal (e.g. while saving).
   locked?: boolean;
+  // Unsaved input: backdrop taps, back, drag-down and requestClose ask
+  // before throwing it away.
+  dirty?: boolean;
+  discardTitle?: string;
 };
 
 export function SheetGrabber() {
@@ -65,7 +72,13 @@ const STRETCH = 44;
 // The sheet's travel below the screen edge when hidden (clears its shadow).
 const OFFSCREEN_PAD = 40;
 
-export function AnimatedModal({ variant, children, locked = false }: Props) {
+export function AnimatedModal({
+  variant,
+  children,
+  locked = false,
+  dirty = false,
+  discardTitle = "Discard changes?",
+}: Props) {
   const router = useRouter();
   const { height: windowH } = useWindowDimensions();
   const isSheet = variant === "sheet";
@@ -84,6 +97,10 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
   useEffect(() => {
     lockedSV.set(locked);
   }, [locked, lockedSV]);
+  const dirtySV = useSharedValue(dirty);
+  useEffect(() => {
+    dirtySV.set(dirty);
+  }, [dirty, dirtySV]);
 
   useEffect(() => {
     progress.set(withSpring(1, isSheet ? spring.sheet : spring.snappy));
@@ -112,9 +129,18 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
     [cancellable, closing, finish, progress]
   );
 
+  const confirmDiscard = useCallback(() => {
+    Alert.alert(discardTitle, "What you've entered will be lost.", [
+      { text: "Keep editing", style: "cancel" },
+      { text: "Discard", style: "destructive", onPress: () => close() },
+    ]);
+  }, [close, discardTitle]);
+
   const dismiss = useCallback(() => {
-    if (!lockedSV.get()) close();
-  }, [close, lockedSV]);
+    if (lockedSV.get()) return;
+    if (dirtySV.get()) confirmDiscard();
+    else close();
+  }, [close, confirmDiscard, dirtySV, lockedSV]);
 
   // Android back: animate out instead of an instant pop.
   useEffect(() => {
@@ -165,6 +191,12 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
         if (closing.get()) return;
         const h = sheetH.get();
         const landing = drag.get() + project(e.velocityY);
+        if (landing > h * DISMISS_FRACTION && !lockedSV.get() && dirtySV.get()) {
+          // Unsaved input: settle back and ask, rather than throw it away.
+          drag.set(withSpring(0, { ...spring.fling, velocity: e.velocityY }));
+          scheduleOnRN(confirmDiscard);
+          return;
+        }
         if (landing > h * DISMISS_FRACTION && !lockedSV.get()) {
           // Hand the finger's velocity to the exit so there's no seam.
           closing.set(true);
@@ -184,7 +216,7 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
         drag.set(withSpring(0, { ...spring.fling, velocity: e.velocityY }));
       },
     }),
-    [isSheet, cancellable, closing, drag, dragStart, finish, lockedSV, progress, sheetH]
+    [isSheet, cancellable, closing, confirmDiscard, dirtySV, drag, dragStart, finish, lockedSV, progress, sheetH]
   );
   const pan = usePanGesture(panConfig);
 
@@ -223,11 +255,12 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
       <Animated.View
         style={[StyleSheet.absoluteFill, { backgroundColor: color.forestScrim }, scrimStyle]}
       >
+        {/* Screen readers close with the escape gesture / back instead. */}
         <Pressable
           style={{ flex: 1 }}
           onPress={dismiss}
-          accessibilityRole="button"
-          accessibilityLabel="Close"
+          accessible={false}
+          importantForAccessibility="no"
         />
       </Animated.View>
       <View
@@ -236,8 +269,15 @@ export function AnimatedModal({ variant, children, locked = false }: Props) {
       >
         {/* flexShrink lets a tall sheet (or one lifted by the keyboard) give
             up height to its scrolling body instead of running off-screen. */}
-        <Animated.View onLayout={onCardLayout} style={[styles.card, cardStyle]}>
-          {children({ close, dragGesture: pan })}
+        {/* accessibilityViewIsModal keeps VoiceOver inside the card; the
+            two-finger scrub (escape) dismisses like a backdrop tap. */}
+        <Animated.View
+          onLayout={onCardLayout}
+          style={[styles.card, cardStyle]}
+          accessibilityViewIsModal
+          onAccessibilityEscape={dismiss}
+        >
+          {children({ close, requestClose: dismiss, dragGesture: pan })}
         </Animated.View>
       </View>
     </View>

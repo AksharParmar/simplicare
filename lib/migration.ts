@@ -13,6 +13,12 @@ export type MigrationResult = {
   partial: boolean;
 };
 
+// How many guest medications are waiting on this device (0 when none).
+export async function countLocalMeds(): Promise<number> {
+  const raw = await storage.get<unknown>(LOCAL_MEDS_KEY, []);
+  return Array.isArray(raw) ? raw.length : 0;
+}
+
 /**
  * Copies everything from the local store into the cloud under the given
  * userId. Safe to call when the local store is empty (returns null).

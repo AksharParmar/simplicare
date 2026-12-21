@@ -2,6 +2,7 @@
 import { useFocusEffect } from "expo-router";
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   Alert,
   Keyboard,
   KeyboardAvoidingView,
@@ -28,6 +29,7 @@ import Animated, {
   interpolate,
   type SharedValue,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSpring,
@@ -255,15 +257,26 @@ function TypingDot({ phase, progress }: { phase: number; progress: SharedValue<n
 
 function TypingDots() {
   const progress = useSharedValue(0);
+  const reduceMotion = useReducedMotion();
   // Linear 0→1 loop the dots read with phase offsets. Started once on mount
-  // (not in render) so re-renders don't restart it.
+  // (not in render) so re-renders don't restart it. With Reduce Motion the
+  // dots hold still at a mid opacity instead of looping.
   useEffect(() => {
+    if (reduceMotion) {
+      progress.value = 0.5;
+      return;
+    }
     progress.value = withRepeat(withTiming(1, { duration: 1100, easing: Easing.linear }), -1, false);
     return () => cancelAnimation(progress);
-  }, [progress]);
+  }, [progress, reduceMotion]);
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility("Assistant is replying");
+  }, []);
   return (
     <Animated.View
       entering={FadeIn.duration(180)}
+      accessible
+      accessibilityLabel="Assistant is replying"
       style={{
         alignSelf: "flex-start",
         flexDirection: "row",
@@ -279,6 +292,56 @@ function TypingDots() {
       {[0, 0.18, 0.36].map((p, i) => (
         <TypingDot key={i} phase={p} progress={progress} />
       ))}
+    </Animated.View>
+  );
+}
+
+// A reply that didn't arrive: says why and offers to ask again. Kept out of
+// the message list so it's never saved or sent back to the model.
+function ReplyFailed({ message, onRetry }: { message: string; onRetry: () => void }) {
+  useEffect(() => {
+    if (Platform.OS === "ios") AccessibilityInfo.announceForAccessibility(message);
+  }, [message]);
+  return (
+    <Animated.View
+      entering={FadeIn.duration(180)}
+      accessibilityLiveRegion="polite"
+      style={{
+        alignSelf: "flex-start",
+        maxWidth: "88%",
+        gap: 10,
+        paddingHorizontal: 16,
+        paddingVertical: 12,
+        borderRadius: 20,
+        borderBottomLeftRadius: 6,
+        borderWidth: 1,
+        borderColor: "rgba(255,193,181,0.4)",
+        marginBottom: 10,
+      }}
+    >
+      <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+        <Icon name="CircleAlert" size={16} color="#FFC1B5" strokeWidth={2} />
+        <Text style={{ fontFamily: font.regular, fontSize: 14, lineHeight: 20, color: "#FFFFFF", flexShrink: 1 }}>
+          {message}
+        </Text>
+      </View>
+      <Pressable
+        onPress={onRetry}
+        hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+        accessibilityRole="button"
+        accessibilityLabel="Try again"
+        style={({ pressed }) => ({
+          alignSelf: "flex-start",
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 6,
+          opacity: pressed ? 0.5 : 1,
+          paddingVertical: 4,
+        })}
+      >
+        <Icon name="RotateCcw" size={14} color={color.sage} strokeWidth={2} />
+        <Text style={{ fontFamily: font.medium, fontSize: 14, color: color.sage }}>Try again</Text>
+      </Pressable>
     </Animated.View>
   );
 }
@@ -420,6 +483,8 @@ export default function AIChatScreen() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
+  // Why the last question got no reply (shown with a retry), or null.
+  const [failure, setFailure] = useState<string | null>(null);
   const [sessions, setSessions] = useState<ChatSession[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -486,6 +551,7 @@ export default function AIChatScreen() {
   const closeHistory = useCallback(() => setHistoryOpen(false), []);
 
   const startNewChat = () => {
+    setFailure(null);
     setMessages([]);
     setEnterFrom(0);
     setActiveId(null);
@@ -494,6 +560,7 @@ export default function AIChatScreen() {
   };
 
   const openSession = (s: ChatSession) => {
+    setFailure(null);
     setActiveId(s.id);
     setEnterFrom(s.messages.length);
     setMessages(s.messages.map(({ role, content }) => ({ role, content })));
@@ -513,29 +580,31 @@ export default function AIChatScreen() {
     }
   };
 
-  const send = async (text: string) => {
-    const content = text.trim();
-    if (!content || sending) return;
-    haptic.light();
-    const next: ChatMessage[] = [...messages, { role: "user", content }];
-    setMessages(next);
-    setInput("");
+  // Asks for a reply to `history` (which ends with the user's message). A
+  // failure is shown as its own row with a retry, never as an assistant
+  // message: it isn't saved to history or sent back to the model.
+  const requestReply = async (history: ChatMessage[]) => {
+    setFailure(null);
     setSending(true);
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
 
-    const result = await sendChat(next, meds);
-    if ("error" in result && result.error === "unverified") {
-      // Server says the email isn't verified (e.g. verified state changed
-      // server-side) — refresh so the verify gate below takes over.
-      refreshUser().catch(() => {});
+    const result = await sendChat(history, meds);
+    if ("error" in result) {
+      if (result.error === "unverified") {
+        // Server says the email isn't verified (e.g. verified state changed
+        // server-side) — refresh so the verify gate below takes over.
+        refreshUser().catch(() => {});
+      }
+      setSending(false);
+      setFailure(
+        result.error === "failed"
+          ? "Couldn't get a reply. Check your connection and try again."
+          : cloudErrorMessage(result.error, "the assistant")
+      );
+      haptic.error();
+      return;
     }
-    const final: ChatMessage[] = [
-      ...next,
-      {
-        role: "assistant",
-        content: "reply" in result ? result.reply : cloudErrorMessage(result.error, "the assistant"),
-      },
-    ];
+    const final: ChatMessage[] = [...history, { role: "assistant", content: result.reply }];
     setMessages(final);
     setSending(false);
     // Persist the exchange (device-local, per account) so it's here next time.
@@ -549,6 +618,24 @@ export default function AIChatScreen() {
       }
     }
     requestAnimationFrame(() => scrollRef.current?.scrollToEnd({ animated: true }));
+  };
+
+  const send = async (text: string) => {
+    const content = text.trim();
+    if (!content || sending) return;
+    haptic.light();
+    // A new question replaces one that never got an answer.
+    const base = failure && messages.at(-1)?.role === "user" ? messages.slice(0, -1) : messages;
+    const next: ChatMessage[] = [...base, { role: "user", content }];
+    setMessages(next);
+    setInput("");
+    await requestReply(next);
+  };
+
+  const retry = () => {
+    if (sending || messages.at(-1)?.role !== "user") return;
+    haptic.light();
+    void requestReply(messages);
   };
 
   const empty = messages.length === 0;
@@ -671,13 +758,26 @@ export default function AIChatScreen() {
                     lineHeight: 20,
                   }}
                 >
-                  Ask about your medications and schedule, or simple everyday questions.
+                  Ask about your medications, your schedule, or how SimpliCare works.
+                </Text>
+                <Text
+                  style={{
+                    fontFamily: font.regular,
+                    fontSize: 13,
+                    color: "rgba(255,255,255,0.72)",
+                    textAlign: "center",
+                    maxWidth: 280,
+                    lineHeight: 18,
+                  }}
+                >
+                  Not for emergencies. If you think you’re having one, call your local emergency number.
                 </Text>
               </Animated.View>
             ) : (
               messages.map((m, i) => <Bubble key={i} message={m} animate={i >= enterFrom} />)
             )}
             {sending ? <TypingDots /> : null}
+            {failure && !sending ? <ReplyFailed message={failure} onRetry={retry} /> : null}
           </ScrollView>
 
           {/* Suggestions (only before the first message) */}

@@ -76,6 +76,16 @@ export default function QuickAdd() {
     setError(msg);
   };
 
+  // Anything typed or changed from the defaults counts as unsaved work.
+  const dirty =
+    !!name.trim() ||
+    !!dose.trim() ||
+    !!note.trim() ||
+    !!customFreq.trim() ||
+    freq !== "once" ||
+    times.length !== 1 ||
+    times[0] !== "08:00";
+
   const onSave = async (close: CloseModal) => {
     setError(null);
     if (!user) return fail("You must be signed in.");
@@ -108,18 +118,15 @@ export default function QuickAdd() {
       setSaving(false);
       close();
     } catch (e) {
-      const msg =
-        e && typeof e === "object" && "message" in e
-          ? String((e as { message: unknown }).message)
-          : "Failed to save.";
-      fail(msg);
+      if (__DEV__) console.warn("[quick-add] save failed", e);
+      fail("Couldn't save the medication. Check your connection and try again.");
       setSaving(false);
     }
   };
 
   return (
-    <AnimatedModal variant="sheet" locked={saving}>
-      {({ close, dragGesture }) => (
+    <AnimatedModal variant="sheet" locked={saving} dirty={dirty} discardTitle="Discard this medication?">
+      {({ close, requestClose, dragGesture }) => (
         // KAV lifts the sheet above the keyboard (both platforms draw
         // edge-to-edge, so the keyboard overlaps rather than resizing).
         <KeyboardAvoidingView
@@ -152,8 +159,8 @@ export default function QuickAdd() {
                   <Text style={styles.title}>Add a medication</Text>
                   <Tappable
                     scaleTo={pressScale.icon}
-                    onPress={() => close()}
-                    hitSlop={10}
+                    onPress={requestClose}
+                    hitSlop={12}
                     accessibilityRole="button"
                     accessibilityLabel="Close"
                   >

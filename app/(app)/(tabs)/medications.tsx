@@ -26,7 +26,9 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { type Medication, sortByTime, toMedication } from "../../../lib/api/medications";
 import { useAuth } from "../../../lib/auth-context";
 import { useStore } from "../../../lib/store";
+import { LoadError } from "../../../src/components/feature/LoadError";
 import { MedCalendar } from "../../../src/components/feature/MedCalendar";
+import { useToast } from "../../../src/components/feature/Toast";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
@@ -149,6 +151,11 @@ export default function MedicationsScreen() {
   // background focus refreshes don't spin the indicator every time.
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  // First load failed, so there's nothing to show. A failed refresh keeps
+  // the last good list on screen instead.
+  const [loadError, setLoadError] = useState(false);
+  const hasData = useRef(false);
+  const toast = useToast();
   const [tab, setTab] = useState<"list" | "calendar">("list");
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
@@ -163,6 +170,13 @@ export default function MedicationsScreen() {
     try {
       const docs = await store.meds.list();
       setMeds(sortByTime(docs.map((d) => toMedication(d, false))));
+      hasData.current = true;
+      setLoadError(false);
+      return true;
+    } catch (e) {
+      if (__DEV__) console.warn("[medications] load failed", e);
+      if (!hasData.current) setLoadError(true);
+      return false;
     } finally {
       setLoaded(true);
     }
@@ -171,11 +185,12 @@ export default function MedicationsScreen() {
   const onPullRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await load();
+      const ok = await load();
+      if (!ok && hasData.current) toast("error", "Couldn't refresh. Showing what was last loaded.");
     } finally {
       setRefreshing(false);
     }
-  }, [load]);
+  }, [load, toast]);
 
   useFocusEffect(
     useCallback(() => {
@@ -242,7 +257,9 @@ export default function MedicationsScreen() {
             fontSize={14}
           />
 
-          {!loaded ? null : tab === "list" ? (
+          {!loaded ? null : loadError ? (
+            <LoadError title="Couldn't load your medications" onRetry={onPullRefresh} retrying={refreshing} />
+          ) : tab === "list" ? (
             isEmpty ? (
               <Animated.View key="empty" entering={FadeIn.duration(240)}>
                 <ListEmpty onAdd={() => router.push("/quick-add" as never)} />

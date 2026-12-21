@@ -49,7 +49,9 @@ export default function ScanResultScreen() {
 
   const [name, setName] = useState("");
   const [dose, setDose] = useState("");
-  const [freq, setFreq] = useState<Freq>("once");
+  // null until the label (or the user) says how often: a silent "Once" default
+  // would look exactly like something read off the label.
+  const [freq, setFreq] = useState<Freq | null>(uri ? null : "once");
   const [customFreq, setCustomFreq] = useState("");
   const [intervalDays, setIntervalDays] = useState(2);
   const [times, setTimes] = useState<string[]>(["08:00"]);
@@ -59,6 +61,10 @@ export default function ScanResultScreen() {
   const [scanning, setScanning] = useState(Boolean(uri));
   // true = generic failure; a string = a specific reason to show the user.
   const [scanFailed, setScanFailed] = useState<boolean | string>(false);
+  // Which fields the scan actually filled, so each one can say where its
+  // value came from ("From label" vs "Not on the label").
+  const [fromLabel, setFromLabel] = useState({ name: false, dose: false, freq: false, times: false });
+  const scanDone = !scanning && Boolean(uri);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
   const doseRef = useRef<TextInputInstance>(null);
@@ -94,7 +100,7 @@ export default function ScanResultScreen() {
       // while the scan runs, so we never clobber manual input).
       if (parsed.name) setName((prev) => (prev.trim() ? prev : parsed.name!));
       if (parsed.dosage) setDose((prev) => (prev.trim() ? prev : parsed.dosage!));
-      if (parsed.frequency) setFreq((prev) => (prev !== "once" ? prev : parsed.frequency!));
+      if (parsed.frequency) setFreq((prev) => prev ?? (parsed.frequency as Freq));
       if (parsed.frequency === "custom" && parsed.customFrequency)
         setCustomFreq((prev) => (prev.trim() ? prev : parsed.customFrequency!));
       // Prefer the scanned dose times; fall back to the single time. Only apply
@@ -109,6 +115,12 @@ export default function ScanResultScreen() {
           prev.length === 1 && prev[0] === "08:00" ? resizeTimesForFreq(scanned, freqVal) : prev
         );
       if (parsed.note) setNote((prev) => (prev.trim() ? prev : parsed.note!));
+      setFromLabel({
+        name: Boolean(parsed.name),
+        dose: Boolean(parsed.dosage),
+        freq: Boolean(parsed.frequency),
+        times: scanned.length > 0,
+      });
       setScanning(false);
       haptic.success();
     })();
@@ -124,6 +136,10 @@ export default function ScanResultScreen() {
       scrollRef.current?.scrollTo({ y: 0, animated: true });
       (name.trim() ? doseRef : nameRef).current?.focus();
       return setError("Name and dosage are required.");
+    }
+    if (freq === null) {
+      haptic.error();
+      return setError("Choose how often you take it. The label didn't say.");
     }
     if (freq === "custom" && !customFreq.trim())
       return setError("Describe the custom frequency.");
@@ -148,11 +164,8 @@ export default function ScanResultScreen() {
       // the way) rather than replacing, which could leave stale screens behind.
       router.dismissTo("/(app)/home" as never);
     } catch (e) {
-      const msg =
-        e && typeof e === "object" && "message" in e
-          ? String((e as { message: unknown }).message)
-          : "Failed to save.";
-      setError(msg);
+      if (__DEV__) console.warn("[scan] save failed", e);
+      setError("Couldn't save the medication. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -210,8 +223,8 @@ export default function ScanResultScreen() {
                     {typeof scanFailed === "string"
                       ? `${scanFailed} You can type the details below.`
                       : scanFailed
-                      ? "We couldn't read this label automatically. Type the details below — the photo stays attached for reference."
-                      : "We filled these in from your label. Double-check each field and fix anything that looks off."}
+                      ? "We couldn't read this label automatically. Type the details below and check them against the photo."
+                      : "Check each field against the label. Anything marked “Not on the label” needs you to set it."}
                   </Text>
                 </Animated.View>
               )}
@@ -231,6 +244,7 @@ export default function ScanResultScreen() {
                   submitBehavior="submit"
                   onSubmitEditing={() => doseRef.current?.focus()}
                 />
+                {scanDone ? <Source found={fromLabel.name && !!name.trim()} /> : null}
               </Animated.View>
               <Animated.View entering={rise(1)}>
                 <Field
@@ -242,11 +256,15 @@ export default function ScanResultScreen() {
                   inputRef={doseRef}
                   returnKeyType="done"
                 />
+                {scanDone ? <Source found={fromLabel.dose && !!dose.trim()} /> : null}
               </Animated.View>
 
               <Animated.View entering={rise(2)}>
                 <Text style={styles.label}>Frequency</Text>
                 <FrequencyPicker value={freq} onChange={onChangeFreq} />
+                {scanDone ? (
+                  <Source found={fromLabel.freq} missing={freq === null ? "Not on the label · choose one" : undefined} />
+                ) : null}
               </Animated.View>
 
               {/* Conditional rows fade in on their own when the frequency changes. */}
@@ -269,7 +287,10 @@ export default function ScanResultScreen() {
 
               <Animated.View entering={rise(3)}>
                 <Text style={styles.label}>{times.length > 1 ? "Times" : "Time"}</Text>
-                <DoseTimes freq={freq} times={times} onChange={edited(setTimes)} />
+                <DoseTimes freq={freq ?? "once"} times={times} onChange={edited(setTimes)} />
+                {scanDone ? (
+                  <Source found={fromLabel.times} missing="Not on the label · check the time" />
+                ) : null}
               </Animated.View>
 
               <Animated.View entering={rise(4)}>
@@ -305,6 +326,24 @@ export default function ScanResultScreen() {
         </KeyboardAvoidingView>
       </SafeAreaView>
     </LightBackground>
+  );
+}
+
+// Where a reviewed field's value came from. A scan of a medication label is a
+// draft: the person has to be able to tell read values from defaults.
+function Source({ found, missing = "Not on the label · fill this in" }: { found: boolean; missing?: string }) {
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 8 }}>
+      <Icon
+        name={found ? "Check" : "CircleAlert"}
+        size={13}
+        color={found ? color.accent : color.danger}
+        strokeWidth={2}
+      />
+      <Text style={{ fontFamily: font.regular, fontSize: 13, color: found ? color.accent : color.danger }}>
+        {found ? "From label" : missing}
+      </Text>
+    </View>
   );
 }
 

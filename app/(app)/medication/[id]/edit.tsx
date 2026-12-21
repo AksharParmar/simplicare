@@ -1,7 +1,8 @@
 // Add / edit a medication.
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useFocusEffect, useLocalSearchParams, usePreventRemove, useRouter } from "expo-router";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  Alert,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -24,6 +25,7 @@ import { Button } from "../../../../src/components/primitives/Button";
 import { Field } from "../../../../src/components/primitives/Field";
 import { Icon } from "../../../../src/components/primitives/Icon";
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
+import { LoadError } from "../../../../src/components/feature/LoadError";
 import { color, font } from "../../../../src/theme/tokens";
 import { layoutSpring } from "../../../../src/theme/motion";
 import { haptic } from "../../../../src/utils/haptics";
@@ -55,6 +57,10 @@ export default function MedicationEdit() {
   const [times, setTimes] = useState<string[]>(["08:00"]);
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  // The form as loaded, to tell real edits from an untouched form.
+  const [initialForm, setInitialForm] = useState<string | null>(null);
   const scrollRef = useRef<ScrollViewInstance>(null);
   const nameRef = useRef<TextInputInstance>(null);
   const doseRef = useRef<TextInputInstance>(null);
@@ -88,15 +94,64 @@ export default function MedicationEdit() {
       if (f === "everyX") setIntervalDays(intervalDaysOf(doc.frequency) ?? 2);
       setTimes(m.times);
       setNote(m.note ?? "");
+      setInitialForm(JSON.stringify([
+        m.name.trim(),
+        m.dose.trim(),
+        f,
+        f === "custom" ? doc.frequency.trim() : "",
+        f === "everyX" ? (intervalDaysOf(doc.frequency) ?? 2) : 2,
+        m.times,
+        (m.note ?? "").trim(),
+      ]));
       setMed(m);
+      setLoadError(false);
     }).catch((e) => {
-      // Deleted underneath us (the delete flow pops this screen).
+      // Usually deleted underneath us (the delete flow pops this screen);
+      // otherwise a failed fetch, which gets a retry instead of a skeleton.
       if (__DEV__) console.warn("[edit] load failed", e);
+      if (!cancelled) setLoadError(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [params.id, store]);
+  }, [params.id, store, loadAttempt]);
+
+  // Unsaved edits: back / swipe-back ask before throwing them away.
+  const formSnapshot = JSON.stringify([
+    name.trim(),
+    dose.trim(),
+    freq,
+    customFreq.trim(),
+    intervalDays,
+    times,
+    note.trim(),
+  ]);
+  const dirty = initialForm !== null && formSnapshot !== initialForm;
+  // Saving or deleting leaves on purpose; that isn't abandoning edits.
+  const [leaving, setLeaving] = useState(false);
+  // Back from the delete prompt (cancelled): guard edits again.
+  useFocusEffect(
+    useCallback(() => {
+      setLeaving(false);
+    }, [])
+  );
+  const disableLeaveGuard = usePreventRemove(dirty && !saving && !leaving, ({ repeat }) => {
+    Alert.alert("Discard changes?", "Your edits to this medication will be lost.", [
+      { text: "Keep editing", style: "cancel" },
+      {
+        text: "Discard",
+        style: "destructive",
+        onPress: () => {
+          setLeaving(true);
+          repeat();
+        },
+      },
+    ]);
+  });
+  const leaveOnPurpose = () => {
+    setLeaving(true);
+    disableLeaveGuard();
+  };
 
   const fail = (msg: string) => {
     haptic.error();
@@ -132,13 +187,14 @@ export default function MedicationEdit() {
       });
       await scheduleMedReminder(updated);
       haptic.success();
+      leaveOnPurpose();
       // Pop back to the detail screen (it refreshes in place on focus).
       // Replacing used to leave a second copy of the detail screen underneath.
       if (router.canGoBack()) router.back();
       else router.replace(`/(app)/medication/${med.id}` as never);
     } catch (e) {
-      const msg = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : "Failed to save.";
-      fail(msg);
+      if (__DEV__) console.warn("[edit] save failed", e);
+      fail("Couldn't save your changes. Check your connection and try again.");
     } finally {
       setSaving(false);
     }
@@ -150,6 +206,15 @@ export default function MedicationEdit() {
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
           <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
             <NavHeader title="Edit medication" onBack={() => router.back()} />
+            {loadError ? (
+              <LoadError
+                title="Couldn't load this medication"
+                onRetry={() => {
+                  setLoadError(false);
+                  setLoadAttempt((n) => n + 1);
+                }}
+              />
+            ) : (
             <View style={{ gap: 16, marginTop: 8 }}>
               {[0, 1].map((i) => (
                 <View key={i} style={{ gap: 7 }}>
@@ -160,6 +225,7 @@ export default function MedicationEdit() {
               <Skeleton height={44} radius={14} />
               <Skeleton height={52} radius={14} />
             </View>
+            )}
           </View>
         </SafeAreaView>
       </LightBackground>
@@ -270,7 +336,11 @@ export default function MedicationEdit() {
               <Animated.View layout={layout}>
                 <Button
                   variant="danger"
-                  onPress={() => router.push(`/delete-medication?id=${med.id}&name=${encodeURIComponent(med.name)}` as never)}
+                  onPress={() => {
+                    // Deleting pops this screen; that isn't "leaving edits".
+                    leaveOnPurpose();
+                    router.push(`/delete-medication?id=${med.id}&name=${encodeURIComponent(med.name)}` as never);
+                  }}
                   leftIcon={<Icon name="Trash2" size={18} color={color.danger} />}
                   style={{ marginTop: 4 }}
                 >

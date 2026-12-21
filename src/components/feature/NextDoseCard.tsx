@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Pressable, Text, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { usePressScale } from "../../hooks/usePressScale";
@@ -16,90 +17,104 @@ type Props = {
   time: string;
   // The dose's time today has already passed — shown as a quiet "overdue" note.
   overdue?: boolean;
+  // Other doses today that are past due and untaken.
+  moreOverdue?: number;
   // Tapping the card body opens the medication.
   onOpen?: () => void;
   // Marks this dose taken straight from the hero card.
   onTake?: () => void;
 };
 
-export function NextDoseCard({ name, dose, time, overdue, onOpen, onTake }: Props) {
+// After a take, the next dose's card mounts with its Take button under the
+// same finger. Taps landing this soon after mount are the tail of the last one.
+const ARM_DELAY_MS = 500;
+
+export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpen, onTake }: Props) {
   const press = usePressScale(pressScale.card);
+  const armedAt = useRef(Number.POSITIVE_INFINITY);
+  useEffect(() => {
+    armedAt.current = Date.now() + ARM_DELAY_MS;
+  }, []);
   // Softened danger tone: enough to notice, not an alarm.
-  const timeColor = overdue ? color.danger : color.teal;
+  const timeColor = overdue ? color.danger : color.accent;
+  const lateNote = moreOverdue > 0 ? `${moreOverdue} more overdue` : null;
   return (
     <Animated.View style={[{ marginTop: 20 }, press.style]}>
-      <Pressable
-        onPress={onOpen}
-        onPressIn={press.onPressIn}
-        onPressOut={press.onPressOut}
-        disabled={!onOpen}
-        accessibilityRole="button"
-        accessibilityLabel={`Next dose: ${name}, ${dose}, at ${time}${overdue ? ", overdue" : ""}`}
-        accessibilityHint={onOpen ? "Opens medication details" : undefined}
+      <GlassCard
+        variant="glassLight"
+        style={{
+          paddingVertical: 16,
+          paddingLeft: 20,
+          paddingRight: 16,
+          flexDirection: "row",
+          alignItems: "center",
+          gap: 12,
+        }}
       >
-        <GlassCard
-          variant="glassLight"
-          style={{
-            padding: 18,
-            paddingHorizontal: 20,
-            flexDirection: "row",
-            alignItems: "center",
-            gap: 14,
-          }}
+        {/* Body and Take are siblings, not nested: VoiceOver can't reach a
+            button inside another accessible element. */}
+        <Pressable
+          onPress={onOpen}
+          onPressIn={press.onPressIn}
+          onPressOut={press.onPressOut}
+          disabled={!onOpen}
+          accessibilityRole="button"
+          accessibilityLabel={`Next dose: ${name}, ${dose}, at ${time}${overdue ? ", overdue" : ""}${
+            lateNote ? `. ${lateNote}` : ""
+          }`}
+          accessibilityHint={onOpen ? "Opens medication details" : undefined}
+          style={{ flex: 1 }}
         >
-          <View style={{ flex: 1 }}>
-            <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>Next dose</SectionLabel>
-            <Text
-              style={{
-                fontFamily: font.serif,
-                fontSize: 22,
-                letterSpacing: track(22),
-                color: color.forest,
-                marginTop: 3,
-              }}
-              numberOfLines={1}
-            >
-              {name}
+          <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>Next dose</SectionLabel>
+          <Text
+            style={{
+              fontFamily: font.serif,
+              fontSize: 22,
+              letterSpacing: track(22),
+              color: color.forest,
+              marginTop: 4,
+            }}
+            numberOfLines={2}
+          >
+            {name}
+          </Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, marginTop: 4 }}>
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }}>
+              {dose}
             </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 2 }}>
-              <Text
-                style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, flexShrink: 1 }}
-                numberOfLines={1}
-              >
-                {dose}
-              </Text>
-              <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>·</Text>
-              <Icon name="Clock" size={13} color={timeColor} strokeWidth={1.8} />
-              <Text style={{ fontFamily: font.medium, fontSize: 13, color: timeColor, opacity: overdue ? 0.85 : 1 }}>
-                {time}
-              </Text>
-              {overdue ? (
-                <Text style={{ fontFamily: font.regular, fontSize: 12, color: color.danger, opacity: 0.75 }}>
-                  · overdue
-                </Text>
-              ) : null}
-            </View>
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray }}>·</Text>
+            <Icon name="Clock" size={13} color={timeColor} strokeWidth={1.8} />
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: timeColor, fontVariant: ["tabular-nums"] }}>
+              {time}
+            </Text>
+            {overdue ? (
+              <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger }}>overdue</Text>
+            ) : null}
           </View>
-          {onTake ? (
-            // Own pressable (Check has no label prop) so screen readers hear
-            // what this does rather than an unnamed checkbox.
-            <Tappable
-              scaleTo={pressScale.icon}
-              onPress={() => {
-                haptic.success();
-                onTake();
-              }}
-              hitSlop={10}
-              accessibilityRole="button"
-              accessibilityLabel={`Mark ${name} taken`}
-              style={{ alignItems: "center", gap: 4 }}
-            >
-              <Check done={false} size={40} />
-              <Text style={{ fontFamily: font.medium, fontSize: 11, color: color.teal }}>Take</Text>
-            </Tappable>
+          {lateNote ? (
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger, marginTop: 4 }}>
+              {lateNote}
+            </Text>
           ) : null}
-        </GlassCard>
-      </Pressable>
+        </Pressable>
+        {onTake ? (
+          <Tappable
+            scaleTo={pressScale.icon}
+            onPress={() => {
+              if (Date.now() < armedAt.current) return;
+              haptic.success();
+              onTake();
+            }}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Mark ${name} taken`}
+            style={{ alignItems: "center", justifyContent: "center", gap: 4, minWidth: 48, minHeight: 48 }}
+          >
+            <Check done={false} size={40} />
+            <Text style={{ fontFamily: font.medium, fontSize: 12, color: color.accent }}>Take</Text>
+          </Tappable>
+        ) : null}
+      </GlassCard>
     </Animated.View>
   );
 }

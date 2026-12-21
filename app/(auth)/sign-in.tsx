@@ -29,7 +29,7 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function SignInScreen() {
   const router = useRouter();
-  const { signIn, useLocal } = useAuth();
+  const { signIn, useLocal, user } = useAuth();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -189,13 +189,21 @@ export default function SignInScreen() {
                   dim
                   scaleTo={1}
                   onPress={async () => {
+                    if (submitting) return;
+                    // Already a guest (came here from a cloud feature): just
+                    // go back to where they were.
+                    if (user?.kind === "local") {
+                      if (router.canGoBack()) router.back();
+                      else router.replace("/(app)/home" as never);
+                      return;
+                    }
                     // Guest mode needs no setup; a name can be added later.
                     // eslint-disable-next-line react-hooks/rules-of-hooks
                     await useLocal();
                     router.replace("/(app)/home" as never);
                   }}
-                  hitSlop={6}
-                  accessibilityRole="link"
+                  hitSlop={{ top: 12, bottom: 12, left: 16, right: 16 }}
+                  accessibilityRole="button"
                 >
                   <Text
                     style={{

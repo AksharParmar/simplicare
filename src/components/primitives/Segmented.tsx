@@ -4,7 +4,7 @@
 //
 // variant "track": pale track, white floating thumb (List/Calendar, Day/Week/Month).
 // variant "chips": separate bordered chips, a teal thumb glides over them (frequency).
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { View, type LayoutChangeEvent } from "react-native";
 import Animated, {
   interpolateColor,
@@ -19,11 +19,14 @@ import { haptic } from "../../utils/haptics";
 import { Icon, type IconName } from "./Icon";
 import { Tappable } from "./Tappable";
 
+const NONE_POS = -10;
+
 export type SegmentOption<T extends string> = { value: T; label: string; icon?: IconName };
 
 type Props<T extends string> = {
   options: SegmentOption<T>[];
-  value: T;
+  // null = nothing chosen yet (no thumb), e.g. a value the user must pick.
+  value: T | null;
   onChange: (next: T) => void;
   variant?: "track" | "chips";
   height?: number;
@@ -47,10 +50,14 @@ export function Segmented<T extends string>({
   const [width, setWidth] = useState(0);
   const n = options.length;
   const segW = width > 0 ? (width - pad * 2 - gap * (n - 1)) / n : 0;
-  const index = Math.max(0, options.findIndex((o) => o.value === value));
+  const found = options.findIndex((o) => o.value === value);
+  const none = value === null || found < 0;
+  const index = none ? -1 : found;
 
-  // Thumb position in "segments" (0..n-1), so labels can interpolate against it.
-  const pos = useSharedValue(index);
+  // Thumb position in "segments" (0..n-1), so labels can interpolate against
+  // it. Parked far off to the left when nothing is selected.
+  const pos = useSharedValue(none ? NONE_POS : index);
+  const wasNone = useRef(none);
   const segWidth = useSharedValue(segW);
   const ready = useSharedValue(0);
   // Pressing the selected segment squeezes the thumb (iOS behaviour);
@@ -62,8 +69,11 @@ export function Segmented<T extends string>({
   }, [segW, segWidth]);
 
   useEffect(() => {
-    // Jump (don't animate) to the initial position before the first layout.
-    pos.set(ready.get() ? withSpring(index, spring.snappy) : index);
+    // Jump (don't animate) to the initial position before the first layout,
+    // and on the first pick after "nothing selected" (no fly-in from offstage).
+    const jump = !ready.get() || wasNone.current || index < 0;
+    pos.set(index < 0 ? NONE_POS : jump ? index : withSpring(index, spring.snappy));
+    wasNone.current = index < 0;
   }, [index, pos, ready]);
 
   const onLayout = (e: LayoutChangeEvent) => {
@@ -73,7 +83,7 @@ export function Segmented<T extends string>({
 
   const thumbStyle = useAnimatedStyle(() => ({
     width: segWidth.value,
-    opacity: segWidth.value > 0 ? 1 : 0,
+    opacity: segWidth.value > 0 && pos.value > -0.5 ? 1 : 0,
     transform: [
       { translateX: pad + pos.value * (segWidth.value + gap) },
       { scale: 1 - 0.05 * thumbHeld.value },
@@ -86,6 +96,7 @@ export function Segmented<T extends string>({
   return (
     <View
       onLayout={onLayout}
+      accessibilityRole="tablist"
       style={{
         height: h + pad * 2,
         borderRadius: innerRadius + pad,
@@ -145,7 +156,7 @@ export function Segmented<T extends string>({
             onPressOut={() => {
               thumbHeld.set(withSpring(0, spring.release));
             }}
-            accessibilityRole="button"
+            accessibilityRole="tab"
             accessibilityState={{ selected: i === index }}
             onPress={() => {
               if (o.value === value) return;

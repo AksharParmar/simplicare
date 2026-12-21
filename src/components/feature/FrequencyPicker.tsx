@@ -18,7 +18,8 @@ export function freqValue(freq: string): Freq {
 }
 
 type Props = {
-  value: Freq;
+  // null = not chosen yet (a scan that couldn't read it).
+  value: Freq | null;
   onChange: (next: Freq) => void;
 };
 

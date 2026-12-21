@@ -30,7 +30,9 @@ import {
 } from "../../../lib/api/medications";
 import { AdherenceStrip, type DayState } from "../../../src/components/feature/AdherenceStrip";
 import { MedRow } from "../../../src/components/feature/MedRow";
+import { LoadError } from "../../../src/components/feature/LoadError";
 import { AllDoneCard, NextDoseCard } from "../../../src/components/feature/NextDoseCard";
+import { useToast } from "../../../src/components/feature/Toast";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
@@ -61,6 +63,9 @@ type History = {
   // Consecutive fully-taken days ending yesterday. Days with nothing
   // scheduled are skipped (they neither extend nor break the run).
   runBeforeToday: number;
+  // This week's doses before today, so the strip's percent covers the week
+  // to date (today's part is added live from today's doses).
+  weekBefore: { scheduled: number; taken: number };
 };
 
 function buildHistory(meds: Medication[], index: TakenIndex, from: Dayjs): History {
@@ -68,11 +73,17 @@ function buildHistory(meds: Medication[], index: TakenIndex, from: Dayjs): Histo
   const start = today.startOf("week");
   const todayIdx = today.diff(start, "day");
   const states: DayState[] = [];
+  const weekBefore = { scheduled: 0, taken: 0 };
   for (let i = 0; i < 7; i++) {
     const date = start.add(i, "day");
     if (i === todayIdx) states.push("today");
     else if (i > todayIdx) states.push("upcoming");
-    else states.push(outcomeOf(tallyDay(meds, date, index)));
+    else {
+      const tally = tallyDay(meds, date, index);
+      weekBefore.scheduled += tally.scheduled;
+      weekBefore.taken += Math.min(tally.taken, tally.scheduled);
+      states.push(outcomeOf(tally));
+    }
   }
   let run = 0;
   for (let d = today.subtract(1, "day"); !d.isBefore(from, "day"); d = d.subtract(1, "day")) {
@@ -80,14 +91,20 @@ function buildHistory(meds: Medication[], index: TakenIndex, from: Dayjs): Histo
     if (outcome === "missed") break;
     if (outcome === "taken") run += 1;
   }
-  return { states, todayIdx, runBeforeToday: run };
+  return { states, todayIdx, runBeforeToday: run, weekBefore };
 }
 
 export default function HomeScreen() {
   const { user } = useAuth();
   const store = useStore();
   const router = useRouter();
+  const toast = useToast();
   const [doses, setDoses] = useState<(Dose & { taken: boolean })[]>([]);
+  const [medCount, setMedCount] = useState(0);
+  // Set only when the first load fails (nothing to show yet). A failed
+  // refresh keeps the last good data on screen.
+  const [loadError, setLoadError] = useState(false);
+  const hasData = useRef(false);
   // `loaded` gates the first paint (so the empty state never flashes before
   // data arrives); `refreshing` is only for a user's pull, so background
   // focus refreshes don't spin the pull-to-refresh indicator every time.
@@ -101,6 +118,7 @@ export default function HomeScreen() {
     states: ["upcoming", "upcoming", "upcoming", "upcoming", "upcoming", "upcoming", "upcoming"],
     todayIdx: dayjs().day(),
     runBeforeToday: 0,
+    weekBefore: { scheduled: 0, taken: 0 },
   });
   // Ticks each minute so the next-dose card notices when its time passes.
   const [nowHHmm, setNowHHmm] = useState(() => dayjs().format("HH:mm"));
@@ -138,7 +156,15 @@ export default function HomeScreen() {
         taken: takenSet.has(d.key),
       }));
       setDoses(allDoses);
+      setMedCount(meds.length);
       setHistory(buildHistory(meds, indexTaken(window), from));
+      hasData.current = true;
+      setLoadError(false);
+      return true;
+    } catch (e) {
+      if (__DEV__) console.warn("[home] load failed", e);
+      if (!hasData.current) setLoadError(true);
+      return false;
     } finally {
       setLoaded(true);
     }
@@ -147,15 +173,14 @@ export default function HomeScreen() {
   const onPullRefresh = useCallback(async () => {
     setRefreshing(true);
     try {
-      await load();
+      const ok = await load();
+      if (!ok && hasData.current) toast("error", "Couldn't refresh. Showing what was last loaded.");
     } finally {
       setRefreshing(false);
     }
-  }, [load]);
+  }, [load, toast]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
+  // Runs on first focus too, so there's no separate mount-time load.
   useFocusEffect(useCallback(() => {
     load();
     refreshPhoto();
@@ -163,6 +188,12 @@ export default function HomeScreen() {
 
   const totalTaken = useMemo(() => doses.filter((d) => d.taken).length, [doses]);
   const next = useMemo(() => doses.find((d) => !d.taken), [doses]);
+  // Other doses whose time has passed untaken, so one missed dose holding the
+  // hero card doesn't hide that later ones are late too.
+  const moreOverdue = useMemo(
+    () => doses.filter((d) => !d.taken && d.timeHHmm < nowHHmm && d.key !== next?.key).length,
+    [doses, nowHHmm, next]
+  );
   // Today counts (strip + streak) once every dose scheduled today is taken.
   const todayDone = doses.length > 0 && totalTaken === doses.length;
   const weekStates = useMemo(
@@ -174,33 +205,44 @@ export default function HomeScreen() {
   );
   const streak = history.runBeforeToday + (todayDone ? 1 : 0);
 
-  const onToggle = async (dose: Dose & { taken: boolean }) => {
-    if (!user) return;
-    const idx = doses.findIndex((d) => d.key === dose.key);
-    if (idx < 0) return;
-    const nextTaken = !dose.taken;
-    const updated = [...doses];
-    updated[idx] = { ...dose, taken: nextTaken };
-    setDoses(updated);
-
+  // Updates one dose by key (never from a snapshot, so a rollback can't undo
+  // other doses checked in the meantime), then saves it.
+  const setTaken = async (dose: Dose, taken: boolean): Promise<boolean> => {
+    if (!user) return false;
+    const apply = (value: boolean) =>
+      setDoses((prev) => prev.map((d) => (d.key === dose.key ? { ...d, taken: value } : d)));
+    apply(taken);
     try {
       await store.adherence.setTaken({
         medId: dose.med.id,
         date: todayYMD,
         time: dose.timeHHmm,
-        taken: nextTaken,
+        taken,
       });
+      return true;
     } catch {
-      const reverted = [...doses];
-      reverted[idx] = dose;
-      setDoses(reverted);
+      apply(!taken);
+      toast("error", `Couldn't save ${dose.med.name}. Check your connection and try again.`);
+      return false;
+    }
+  };
+
+  const onToggle = async (dose: Dose & { taken: boolean }) => {
+    const nextTaken = !dose.taken;
+    const ok = await setTaken(dose, nextTaken);
+    // A stray tap on a medication app matters: every "taken" can be undone.
+    if (ok && nextTaken) {
+      toast("info", `${dose.med.name} marked taken`, {
+        action: { label: "Undo", onPress: () => void setTaken(dose, false) },
+      });
     }
   };
 
   const percent = useMemo(() => {
-    if (!doses.length) return 0;
-    return Math.round((totalTaken / doses.length) * 100);
-  }, [totalTaken, doses.length]);
+    const scheduled = history.weekBefore.scheduled + doses.length;
+    if (!scheduled) return 0;
+    return Math.round(((history.weekBefore.taken + totalTaken) / scheduled) * 100);
+  }, [history.weekBefore, totalTaken, doses.length]);
 
   return (
     <LightBackground>
@@ -270,7 +312,7 @@ export default function HomeScreen() {
                 marginTop: 8,
               }}
             >
-              {loaded
+              {loaded && !loadError
                 ? `${todayLabel()} · ${totalTaken} of ${doses.length} taken`
                 : todayLabel()}
             </Text>
@@ -278,7 +320,7 @@ export default function HomeScreen() {
 
           {/* Nothing below renders until the first load lands, so the empty
               state can't flash on launch and the sections rise in together. */}
-          {!loaded ? null : (
+          {!loaded || loadError ? null : (
             <>
               {doses.length > 0 || streak > 0 ? (
                 <Animated.View entering={rise(1)}>
@@ -301,6 +343,7 @@ export default function HomeScreen() {
                     dose={next.med.dose}
                     time={next.timeLabel}
                     overdue={next.timeHHmm < nowHHmm}
+                    moreOverdue={moreOverdue}
                     onOpen={() => router.push(`/(app)/medication/${next.med.id}` as never)}
                     onTake={() => onToggle(next)}
                   />
@@ -313,11 +356,17 @@ export default function HomeScreen() {
             </>
           )}
 
-          {!loaded ? null : doses.length === 0 ? (
+          {!loaded ? null : loadError ? (
+            <Animated.View entering={rise(1)}>
+              <LoadError title="Couldn't load today's doses" onRetry={onPullRefresh} retrying={refreshing} />
+            </Animated.View>
+          ) : doses.length === 0 ? (
             <Animated.View entering={rise(1)}>
               <EmptyState
+                hasMeds={medCount > 0}
                 onAdd={() => router.push("/quick-add" as never)}
                 onScan={() => router.push("/(app)/scan" as never)}
+                onOpenMeds={() => router.push("/(app)/medications" as never)}
               />
             </Animated.View>
           ) : (
@@ -340,6 +389,7 @@ export default function HomeScreen() {
                         timeLabel={d.timeLabel}
                         dose={d.med.dose}
                         taken={d.taken}
+                        late={!d.taken && d.timeHHmm < nowHHmm}
                         first={i === 0}
                         onToggle={() => onToggle(d)}
                         onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
@@ -356,7 +406,55 @@ export default function HomeScreen() {
   );
 }
 
-function EmptyState({ onAdd, onScan }: { onAdd: () => void; onScan: () => void }) {
+function EmptyState({
+  hasMeds,
+  onAdd,
+  onScan,
+  onOpenMeds,
+}: {
+  hasMeds: boolean;
+  onAdd: () => void;
+  onScan: () => void;
+  onOpenMeds: () => void;
+}) {
+  // Meds exist but none land on today (an every-few-days med's day off).
+  if (hasMeds) {
+    return (
+      <View style={{ alignItems: "center", paddingTop: 56, paddingHorizontal: 16 }}>
+        <Icon name="Check" size={28} color={color.teal} strokeWidth={1.75} />
+        <Text
+          accessibilityRole="header"
+          style={{
+            fontFamily: font.serif,
+            fontSize: 32,
+            letterSpacing: track(32),
+            color: color.ink,
+            textAlign: "center",
+            lineHeight: 36,
+            marginTop: 16,
+          }}
+        >
+          Nothing due today
+        </Text>
+        <Text
+          style={{
+            fontFamily: font.regular,
+            fontSize: 15,
+            color: color.textSecondary,
+            textAlign: "center",
+            marginTop: 12,
+            maxWidth: 280,
+            lineHeight: 22,
+          }}
+        >
+          None of your medications are scheduled for today.
+        </Text>
+        <Button variant="ghost" onPress={onOpenMeds} style={{ marginTop: 24, minWidth: 240 }} fullWidth={false}>
+          See your medications
+        </Button>
+      </View>
+    );
+  }
   return (
     <View style={{ alignItems: "center", paddingTop: 56, paddingHorizontal: 16 }}>
       <View

@@ -1,13 +1,23 @@
 export const color = {
   forest: "#04342C",
   forest2: "#0A4A3E",
+  // Brand teal: icons, checks, focus rings, decoration. Too light for text or
+  // for a fill with white text on it (3.4:1); use `accent` there.
   teal: "#1D9E75",
   teal2: "#0F7251",
+  // Teal that carries text: primary button fill, links, teal labels on light
+  // surfaces. White on it is 5.4:1, it on white 5.4:1, on pale 4.8:1.
+  accent: "#13785A",
+  onAccent: "#FFFFFF",
   sage: "#5DCAA5",
   pale: "#E1F5EE",
 
+  // Three text roles. `gray` is the muted one (captions, meta, placeholders'
+  // neighbours) and still clears 4.5:1 on white, screen and pale.
   ink: "#1C1C1E",
-  gray: "#888780",
+  textSecondary: "#4A4944",
+  gray: "#67665F",
+  placeholder: "#8A8982",
   screen: "#F5F5F5",
   surface: "#FFFFFF",
   danger: "#C0492F",

@@ -111,7 +111,8 @@ export default function ForgotPasswordScreen() {
                     color: color.whiteAlpha.a72,
                   }}
                 >
-                  We sent a reset link to your email. It may take a minute to arrive.
+                  If {email.trim() || "that email"} has a SimpliCare account, a reset link is on its way. It
+                  may take a minute to arrive.
                 </Text>
                 <View style={{ height: 8 }} />
                 <Button variant="glass" onPress={() => router.replace("/(auth)/sign-in" as never)}>

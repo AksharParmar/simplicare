@@ -26,6 +26,7 @@ import { Icon } from "../../../../src/components/primitives/Icon";
 import { Pill } from "../../../../src/components/primitives/Pill";
 import { SectionLabel } from "../../../../src/components/primitives/SectionLabel";
 import { Skeleton } from "../../../../src/components/primitives/Skeleton";
+import { LoadError } from "../../../../src/components/feature/LoadError";
 import { usePressScale } from "../../../../src/hooks/usePressScale";
 import { pressScale, spring } from "../../../../src/theme/motion";
 import { color, font, track } from "../../../../src/theme/tokens";
@@ -147,6 +148,9 @@ export default function MedicationDetail() {
   // Only the first (cold) load shows a placeholder; refreshes on focus (e.g.
   // back from Edit) update the content in place instead of blanking it.
   const [med, setMed] = useState<Medication | null>(null);
+  // Only when the first load fails; a failed refresh keeps the shown med.
+  const [loadError, setLoadError] = useState(false);
+  const [retrying, setRetrying] = useState(false);
   const [week, setWeek] = useState<Week>({
     marks: ["future", "future", "future", "future", "future", "future", "future"],
     percent: null,
@@ -164,23 +168,47 @@ export default function MedicationDetail() {
     // Set together so the graph's first render already has this week's data.
     setWeek(buildWeek(m, indexTaken(adh.filter((a) => a.medId === params.id))));
     setMed(m);
+    setLoadError(false);
   }, [params.id, store]);
 
   // The med can vanish underneath this screen (deleted from Edit); the delete
-  // flow pops this screen, so a failed refetch here is expected, not an error.
-  useFocusEffect(
-    useCallback(() => {
+  // flow pops this screen, so a failed refetch of a shown med is expected and
+  // stays quiet. A failed first load gets an error and a retry instead of an
+  // endless skeleton.
+  const tryLoad = useCallback(
+    () =>
       load().catch((e) => {
         if (__DEV__) console.warn("[detail] load failed", e);
-      });
-    }, [load])
+        setLoadError(true);
+      }),
+    [load]
+  );
+  useFocusEffect(
+    useCallback(() => {
+      tryLoad();
+    }, [tryLoad])
   );
 
   if (!med) {
     return (
       <LightBackground>
         <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
-          <DetailSkeleton />
+          {loadError ? (
+            <View style={{ paddingHorizontal: 24, paddingTop: 8 }}>
+              <NavHeader onBack={() => router.back()} />
+              <LoadError
+                title="Couldn't load this medication"
+                retrying={retrying}
+                onRetry={async () => {
+                  setRetrying(true);
+                  await tryLoad();
+                  setRetrying(false);
+                }}
+              />
+            </View>
+          ) : (
+            <DetailSkeleton />
+          )}
         </SafeAreaView>
       </LightBackground>
     );
