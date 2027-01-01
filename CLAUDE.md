@@ -39,11 +39,31 @@ show changes that aren't yours.
 ```bash
 npx tsc --noEmit
 npm test            # reminder planning, dose times, storage on the device
-npx expo lint       # or npx eslint "<file>" for just your files
+npx expo lint       # app and src only; for other files, npx eslint "<file>"
 ```
 
 If you change something the tests cover, update them. In your answer, say what
 you ran and what came out.
+
+## Sharing this Mac
+
+Several agents often build and test here at once, so keep heavy work small and
+stop any emulator or simulator you started.
+
+- **New worktree:** run `npm run setup:worktree` to get the packages. Don't copy
+  `node_modules` with `cp`, which is slower than a clean `npm ci`.
+- **Android dev build:** run `npx expo run:android --device <emulator name>`, not
+  `./gradlew`. It reuses the last build when nothing native changed.
+- **Android emulator without a window:** start it with `-no-window -gpu host`.
+  Without `-gpu host`, scrolling takes 6 to 8 cores instead of about half of one.
+- **Does it bundle?** This takes 2 s instead of 11:
+  `npx expo export --platform ios --no-bytecode --no-minify --output-dir <temp folder>`.
+  Before a release, run the full export, because this one skips Hermes and
+  minifying.
+- **Tapping in an iOS simulator:** after launching the app, repeat
+  `axe describe-ui --udid <id>` until the label you need appears, wait 1 s, then
+  tap. Don't use `axe tap --wait-timeout` right after launch: it reports success,
+  but the app ignores the tap.
 
 ## Trying it on a phone
 
