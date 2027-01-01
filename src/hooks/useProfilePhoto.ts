@@ -11,8 +11,12 @@ const listeners = new Set<() => void>();
 // still the newest, so a slow one can't bring back a replaced photo or the
 // previous account's.
 let version = 0;
+// The account that loaded last. A save that finishes after an account switch
+// must not touch the new account's photo.
+let activeId: string | null = null;
 
 function publish(next: Shared) {
+  if (next.userId === shared.userId && next.uri === shared.uri) return;
   shared = next;
   listeners.forEach((l) => l());
 }
@@ -36,6 +40,7 @@ export function useProfilePhoto() {
 
   const refresh = useCallback(async () => {
     if (!user) return;
+    activeId = user.id;
     const mine = ++version;
     const uri = await loadProfilePhoto(user);
     if (mine === version) publish({ userId: user.id, uri });
@@ -51,6 +56,7 @@ export function useProfilePhoto() {
       setSaving(true);
       try {
         const uri = await setProfilePhoto(user, next);
+        if (activeId !== user.id) return;
         version++;
         publish({ userId: user.id, uri });
       } finally {
