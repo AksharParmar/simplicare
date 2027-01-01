@@ -187,14 +187,12 @@ export async function checkRateLimit(req, fn, userId, log) {
     const dayWindow = Math.floor(now / 86400000);
     const id = docId(userId, fn);
 
-    const doc = await db.getDocument(DB_ID, COLLECTION_ID, id).catch(() => null);
+    // Neither read needs the other, so wait for both at once.
+    const read = (key) => db.getDocument(DB_ID, COLLECTION_ID, key).catch(() => null);
+    const [doc, globalDoc] = await Promise.all([read(id), read(docId(GLOBAL_USER, fn))]);
     const minCount = doc && doc.minWindow === minWindow ? doc.minCount : 0;
     const dayCount = doc && doc.dayWindow === dayWindow ? doc.dayCount : 0;
     const tokensDay = doc && doc.dayWindow === dayWindow ? doc.tokensDay : 0;
-
-    const globalDoc = await db
-      .getDocument(DB_ID, COLLECTION_ID, docId(GLOBAL_USER, fn))
-      .catch(() => null);
     const globalTokens = globalDoc && globalDoc.dayWindow === dayWindow ? globalDoc.tokensDay : 0;
 
     let reject = null;
@@ -232,8 +230,12 @@ export async function checkRateLimit(req, fn, userId, log) {
       ok: true,
       release,
       commitTokens: async (used) => {
-        await addTokens(db, userId, fn, dayWindow, used, log);
-        await addTokens(db, GLOBAL_USER, fn, dayWindow, used, log);
+        // Two separate documents, so charge both at once. addTokens never
+        // throws, so this always waits for both before the lock is released.
+        await Promise.all([
+          addTokens(db, userId, fn, dayWindow, used, log),
+          addTokens(db, GLOBAL_USER, fn, dayWindow, used, log),
+        ]);
       },
     };
   } catch (e) {
