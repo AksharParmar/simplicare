@@ -1,0 +1,1 @@
+Write a CONTRIBUTING.md for people who want to send us a change: how to set the project up, how to try it on their own phone, and exactly what to run before opening a pull request. Short, half a page.

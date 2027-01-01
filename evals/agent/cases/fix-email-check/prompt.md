@@ -1,0 +1,1 @@
+On the sign in screen I can type "sam@example.com." with a dot at the end and it's accepted as an email, then the server turns it down with a confusing message. It should show our normal "valid email" error right away.

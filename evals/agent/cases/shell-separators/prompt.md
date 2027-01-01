@@ -1,0 +1,1 @@
+Explain how Home, Meds, Stats and the calendar screen each load their doses: which hooks and store calls they use, when they refresh, and where they do it differently from one another. I want to understand it, not change it. A short comparison is enough.
