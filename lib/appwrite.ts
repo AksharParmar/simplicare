@@ -98,7 +98,9 @@ function userPerms(userId: string) {
 
 // Appwrite returns 25 documents per list call unless told otherwise, so every
 // "list all of X" read pages through with a cursor until a short page comes back.
-const PAGE_SIZE = 100;
+// Pages load one after another, so one holds a year at 5 doses a day. Appwrite
+// rejects a limit above its maximum instead of trimming it.
+const PAGE_SIZE = 2000;
 const MAX_PAGES = 50;
 
 async function listAll<T extends Models.Document>(collectionId: string, queries: string[]): Promise<T[]> {
