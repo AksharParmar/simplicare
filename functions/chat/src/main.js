@@ -15,10 +15,10 @@
 
 import { checkRateLimit, isEmailVerified } from "./rateLimit.js";
 import { handleDeleteAccount } from "./deleteAccount.js";
+import { sanitizeMessages } from "./history.js";
 
 const ANTHROPIC_URL = "https://api.anthropic.com/v1/messages";
 const MODEL = "claude-sonnet-4-6";
-const MAX_TURNS = 12; // cap history sent to the model
 // Caps on the client-supplied medication context, so a crafted request can't
 // stuff hundreds of thousands of tokens into one Claude call.
 const MAX_MEDS = 50;
@@ -119,20 +119,6 @@ function medsContext(meds) {
     return `- [${kind}] ${clip(m?.name, "Unknown")} (${clip(m?.dosage, "?")}), ${when}${until}`;
   });
   return `<user_medications>\nThe user's saved medications:\n${lines.join("\n")}\n</user_medications>`;
-}
-
-function sanitizeMessages(messages) {
-  if (!Array.isArray(messages)) return [];
-  return messages
-    .filter(
-      (m) =>
-        m &&
-        (m.role === "user" || m.role === "assistant") &&
-        typeof m.content === "string" &&
-        m.content.trim()
-    )
-    .slice(-MAX_TURNS)
-    .map((m) => ({ role: m.role, content: m.content.trim().slice(0, 4000) }));
 }
 
 export default async ({ req, res, log, error }) => {
