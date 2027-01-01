@@ -152,8 +152,11 @@ functions/                 — Appwrite Functions (server-side, Node) —
 - Database tables: `medications`, `adherence`, and `rate_limits` (per-user
   request/token counters for the AI functions). All document/row-level scoped.
 - Storage bucket `photos` (profile photos): file security on, bucket-level
-  `create("users")`, files owner-only. The `chat` function's
-  `PHOTOS_BUCKET_ID` variable lets account deletion remove the photo.
+  `create("users")`, files owner-only.
+- Account deletion needs these variables on the `chat` function: `RL_DB_ID` (or
+  `DB_ID`), `MEDS_COLLECTION_ID`, `ADHERENCE_COLLECTION_ID`, and
+  `PHOTOS_BUCKET_ID` for anyone with a photo. Without them it refuses to run
+  and deletes nothing.
 - `medications` personalization attributes (`kind`, `asNeeded`, `endDate`,
   `weekdays`, `followUp`, `notify`; `dosage` optional) are added by
   `scripts/appwrite/personalization-v1.sh`. Run it before shipping any build
