@@ -145,17 +145,23 @@ export default function HomeScreen() {
   const load = useCallback(async () => {
     if (!user) return;
     try {
-      const docs = await store.meds.list();
-      const meds = sortByTime(docs.map((d) => toMedication(d, false)));
-      // One fetch covers today, this week and the streak lookback, but never
-      // reaches before the first med existed (those days are neutral anyway).
       const today = dayjs().startOf("day");
       let from = today.subtract(STREAK_LOOKBACK_DAYS, "day");
+      // One fetch covers today, this week and the streak lookback. It's asked
+      // for alongside the meds, to save a round trip, so it takes the widest
+      // window.
+      const [docs, widest] = await Promise.all([
+        store.meds.list(),
+        store.adherence.listForWindow(from.format("YYYY-MM-DD"), today.format("YYYY-MM-DD")),
+      ]);
+      const meds = sortByTime(docs.map((d) => toMedication(d, false)));
+      // Days before the first med existed are dropped (they're neutral anyway).
       const earliest = earliestCreatedDay(meds);
       if (earliest && earliest.isAfter(from)) from = earliest;
       const weekStart = today.startOf("week");
       if (weekStart.isBefore(from)) from = weekStart;
-      const window = await store.adherence.listForWindow(from.format("YYYY-MM-DD"), todayYMD);
+      const fromYMD = from.format("YYYY-MM-DD");
+      const window = widest.filter((a) => a.date >= fromYMD);
       // Per-dose taken state and when it was taken, keyed `${medId}@${time}`
       // (matches Dose.key).
       const takenAt = new Map<string, string | undefined>(
