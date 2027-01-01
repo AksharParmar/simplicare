@@ -73,26 +73,37 @@ export function doseKey(medId: string, timeHHmm: string): string {
   return `${medId}@${timeHHmm}`;
 }
 
-// Expand meds into individual doses, sorted by time of day.
+// One med's doses, built once per Medication object: day roll-ups expand the
+// same meds for every day of a year, and the labels never change.
+const dosesOf = new WeakMap<Medication, Dose[]>();
+
+function medDoses(med: Medication): Dose[] {
+  let doses = dosesOf.get(med);
+  if (!doses) {
+    doses = med.times.map((t) => ({
+      key: doseKey(med.id, t),
+      med,
+      timeHHmm: t,
+      timeLabel: formatHHmmTo12h(t),
+      group: bucketForHHmm(t),
+    }));
+    dosesOf.set(med, doses);
+  }
+  return doses;
+}
+
+// Expand meds into individual doses, sorted by time of day. Dose objects are
+// shared between calls, so treat them as read-only.
 export function expandDoses(meds: Medication[]): Dose[] {
   const doses: Dose[] = [];
-  for (const med of meds) {
-    for (const t of med.times) {
-      doses.push({
-        key: doseKey(med.id, t),
-        med,
-        timeHHmm: t,
-        timeLabel: formatHHmmTo12h(t),
-        group: bucketForHHmm(t),
-      });
-    }
-  }
+  for (const med of meds) doses.push(...medDoses(med));
   return doses.sort((a, b) => a.timeHHmm.localeCompare(b.timeHHmm));
 }
 
 // Doses that fall on a specific date. Drops interval meds not active that day.
 export function expandDosesForDate(meds: Medication[], date: Dayjs): Dose[] {
-  return expandDoses(meds.filter((m) => isActiveOn(m, date)));
+  const day = dayKey(date);
+  return expandDoses(meds.filter((m) => activeOn(m, day)));
 }
 
 export function prettyFrequency(freq: string): string {
@@ -133,21 +144,73 @@ export function earliestCreatedDay(meds: Medication[]): Dayjs | null {
   return out;
 }
 
+// A calendar day as plain numbers. Day roll-ups run a check per med per day
+// over up to a year, and dayjs parsing and arithmetic there dominated the
+// Stats screen's time on Hermes.
+type DayKey = { ymd: string; num: number; weekday: number };
+
+const DAY_MS = 86_400_000;
+
+function ymdOf(y: number, m: number, d: number): string {
+  return `${y}-${m < 9 ? "0" : ""}${m + 1}-${d < 10 ? "0" : ""}${d}`;
+}
+
+function dayKey(date: Dayjs): DayKey {
+  const y = date.year();
+  const m = date.month();
+  const d = date.date();
+  // Whole days since the epoch for this calendar date, so differences
+  // between days never drift across DST changes.
+  return { ymd: ymdOf(y, m, d), num: Date.UTC(y, m, d) / DAY_MS, weekday: date.day() };
+}
+
+function dayKeyOfNum(num: number): DayKey {
+  const d = new Date(num * DAY_MS);
+  return { ymd: ymdOf(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()), num, weekday: d.getUTCDay() };
+}
+
+function todayKey(): DayKey {
+  return dayKey(dayjs());
+}
+
+// What `activeOn` needs from a med, parsed once. Checked against the fields
+// it came from, in case a Medication object is ever edited in place.
+type Schedule = { createdAt: string; endDate?: string; created: number | null; end: number | null };
+const schedules = new WeakMap<Medication, Schedule>();
+
+function scheduleOf(med: Medication): Schedule {
+  let s = schedules.get(med);
+  if (!s || s.createdAt !== med.createdAt || s.endDate !== med.endDate) {
+    const created = createdDayOf(med);
+    const end = med.endDate ? dayjs(med.endDate) : null;
+    s = {
+      createdAt: med.createdAt,
+      endDate: med.endDate,
+      created: created ? dayKey(created).num : null,
+      end: end?.isValid() ? dayKey(end).num : null,
+    };
+    schedules.set(med, s);
+  }
+  return s;
+}
+
+function activeOn(med: Medication, day: DayKey): boolean {
+  // As-needed items are logged, never scheduled.
+  if (med.asNeeded) return false;
+  const { created, end } = scheduleOf(med);
+  if (created !== null && day.num < created) return false;
+  if (end !== null && day.num > end) return false;
+  if (med.weekdays && !med.weekdays.includes(day.weekday)) return false;
+  if (!med.intervalDays) return true;
+  const diff = day.num - (created ?? todayKey().num);
+  return diff >= 0 && diff % med.intervalDays === 0;
+}
+
 // Whether a med has doses on a given date. Nothing is scheduled before the
 // day it was created; after that daily meds are always active and interval
 // meds fall every N days, anchored (day 0) on the creation date.
 export function isActiveOn(med: Medication, date: Dayjs): boolean {
-  // As-needed items are logged, never scheduled.
-  if (med.asNeeded) return false;
-  const created = createdDayOf(med);
-  const day = date.startOf("day");
-  if (created && day.isBefore(created)) return false;
-  if (med.endDate && day.isAfter(dayjs(med.endDate), "day")) return false;
-  if (med.weekdays && !med.weekdays.includes(day.day())) return false;
-  if (!med.intervalDays) return true;
-  const anchor = created ?? dayjs().startOf("day");
-  const diff = day.diff(anchor, "day");
-  return diff >= 0 && diff % med.intervalDays === 0;
+  return activeOn(med, dayKey(date));
 }
 
 // ── Day roll-ups (Home's week strip, the adherence calendar, med detail) ──
@@ -177,16 +240,38 @@ export type DayTally = { scheduled: number; taken: number };
 // its scheduled count instead, so editing a dose time later doesn't turn
 // history into "missed"; past doses can't be re-checked at the new time.
 export function tallyDay(meds: Medication[], date: Dayjs, index: TakenIndex): DayTally {
-  const doses = expandDosesForDate(meds, date);
-  const perMed = index.get(date.format("YYYY-MM-DD"));
-  if (!perMed) return { scheduled: doses.length, taken: 0 };
-  const exact = date.isSame(dayjs(), "day");
-  const scheduledByMed = new Map<string, string[]>();
-  for (const d of doses) {
-    const list = scheduledByMed.get(d.med.id) ?? [];
-    list.push(d.timeHHmm);
-    scheduledByMed.set(d.med.id, list);
+  return tallyKey(meds, dayKey(date), index, todayKey().ymd);
+}
+
+export type DatedTally = DayTally & { ymd: string };
+
+// `tallyDay` for every day from `from` through `to` (inclusive), oldest first;
+// empty when `to` is before `from`.
+export function tallyDays(meds: Medication[], from: Dayjs, to: Dayjs, index: TakenIndex): DatedTally[] {
+  const out: DatedTally[] = [];
+  const today = todayKey().ymd;
+  const last = dayKey(to).num;
+  for (let n = dayKey(from).num; n <= last; n++) {
+    const day = dayKeyOfNum(n);
+    out.push({ ...tallyKey(meds, day, index, today), ymd: day.ymd });
   }
+  return out;
+}
+
+function tallyKey(meds: Medication[], day: DayKey, index: TakenIndex, todayYMD: string): DayTally {
+  const perMed = index.get(day.ymd);
+  // Doses per med id (an id could in theory repeat; it's counted as one med).
+  const scheduledByMed = new Map<string, string[]>();
+  let scheduled = 0;
+  for (const med of meds) {
+    if (!activeOn(med, day)) continue;
+    scheduled += med.times.length;
+    if (!perMed) continue;
+    const list = scheduledByMed.get(med.id);
+    scheduledByMed.set(med.id, list ? [...list, ...med.times] : med.times);
+  }
+  if (!perMed) return { scheduled, taken: 0 };
+  const exact = day.ymd === todayYMD;
   let taken = 0;
   for (const [medId, times] of scheduledByMed) {
     const done = perMed.get(medId);
@@ -195,7 +280,7 @@ export function tallyDay(meds: Medication[], date: Dayjs, index: TakenIndex): Da
     else if (exact) taken += times.filter((t) => done.has(t)).length;
     else taken += Math.min(times.length, done.size);
   }
-  return { scheduled: doses.length, taken };
+  return { scheduled, taken };
 }
 
 // A day is "taken" once every scheduled dose is taken, "missed" if some were

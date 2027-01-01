@@ -14,6 +14,7 @@ import {
   outcomeOf,
   type TakenIndex,
   tallyDay,
+  tallyDays,
 } from "../../../../lib/api/medications";
 import type { RawAdherence } from "../../../../lib/store/types";
 import { formatHHmmTo12h } from "../../../utils/time";
@@ -75,41 +76,35 @@ export function percentOf(taken: number, scheduled: number): number | null {
 
 // Today's doses that are still ahead of the clock don't count yet, so the
 // morning's percentage isn't dragged down by the evening dose.
-function tallyDueSoFar(meds: Medication[], date: Dayjs, index: TakenIndex, nowHHmm: string): DayTally {
-  const t = tallyDay(meds, date, index);
-  if (!date.isSame(dayjs(), "day")) return t;
+function pendingToday(meds: Medication[], date: Dayjs, index: TakenIndex, nowHHmm: string): number {
   const perMed = index.get(date.format("YYYY-MM-DD"));
-  const pending = expandDosesForDate(meds, date).filter((d) => {
+  return expandDosesForDate(meds, date).filter((d) => {
     if (d.timeHHmm <= nowHHmm) return false;
     const done = perMed?.get(d.med.id);
     return !(done?.has("*") || done?.has(d.timeHHmm));
   }).length;
-  return { scheduled: t.scheduled - pending, taken: t.taken };
 }
 
 function sumTally(meds: Medication[], from: Dayjs, to: Dayjs, index: TakenIndex, nowHHmm: string): DayTally {
   let scheduled = 0;
   let taken = 0;
-  for (let d = from; !d.isAfter(to, "day"); d = d.add(1, "day")) {
-    const t = tallyDueSoFar(meds, d, index, nowHHmm);
+  const today = dayjs();
+  const todayYMD = today.format("YYYY-MM-DD");
+  for (const t of tallyDays(meds, from, to, index)) {
     scheduled += t.scheduled;
     taken += t.taken;
+    if (t.ymd === todayYMD) scheduled -= pendingToday(meds, today, index, nowHHmm);
   }
   return { scheduled, taken };
 }
 
-function dayState(meds: Medication[], date: Dayjs, index: TakenIndex, isToday: boolean): StripState {
-  const outcome = outcomeOf(tallyDay(meds, date, index));
-  return isToday && outcome === "missed" ? "today" : outcome;
-}
-
 function buildStrip(meds: Medication[], windowStart: Dayjs, today: Dayjs, index: TakenIndex): StripDay[] {
-  const out: StripDay[] = [];
-  for (let i = 0; i < WINDOW_DAYS; i++) {
-    const date = windowStart.add(i, "day");
-    out.push({ date, state: dayState(meds, date, index, i === WINDOW_DAYS - 1) });
-  }
-  return out;
+  const tallies = tallyDays(meds, windowStart, windowStart.add(WINDOW_DAYS - 1, "day"), index);
+  return tallies.map((t, i) => {
+    const outcome = outcomeOf(t);
+    // The last slot is today: doses still open there aren't a miss yet.
+    return { date: windowStart.add(i, "day"), state: i === WINDOW_DAYS - 1 && outcome === "missed" ? "today" : outcome };
+  });
 }
 
 // Same rule as Home: consecutive fully-taken days, days with nothing
@@ -117,8 +112,8 @@ function buildStrip(meds: Medication[], windowStart: Dayjs, today: Dayjs, index:
 function streaks(meds: Medication[], from: Dayjs, today: Dayjs, index: TakenIndex) {
   let run = 0;
   let best = 0;
-  for (let d = from; d.isBefore(today, "day"); d = d.add(1, "day")) {
-    const outcome = outcomeOf(tallyDay(meds, d, index));
+  for (const t of tallyDays(meds, from, today.subtract(1, "day"), index)) {
+    const outcome = outcomeOf(t);
     if (outcome === "missed") run = 0;
     else if (outcome === "taken") best = Math.max(best, ++run);
   }

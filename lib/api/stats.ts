@@ -11,6 +11,7 @@ import {
   outcomeOf,
   type TakenIndex,
   tallyDay,
+  tallyDays,
 } from "./medications";
 
 // How far back stats look. Never further than the first med's creation.
@@ -63,11 +64,13 @@ export function buildDayStats(
   today: Dayjs,
   nowHHmm: string
 ): DayStat[] {
-  const days: DayStat[] = [];
-  for (let d = from.startOf("day"); d.isBefore(today, "day"); d = d.add(1, "day")) {
-    const t = tallyDay(meds, d, index);
-    days.push({ date: d, scheduled: t.scheduled, taken: Math.min(t.taken, t.scheduled), outcome: outcomeOf(t) });
-  }
+  const start = from.startOf("day");
+  const days: DayStat[] = tallyDays(meds, start, today.subtract(1, "day"), index).map((t, i) => ({
+    date: start.add(i, "day"),
+    scheduled: t.scheduled,
+    taken: Math.min(t.taken, t.scheduled),
+    outcome: outcomeOf(t),
+  }));
   const full = outcomeOf(tallyDay(meds, today, index));
   const soFar = tallyTodaySoFar(meds, today, index, nowHHmm);
   days.push({
@@ -196,8 +199,7 @@ export function medStats(
   const out = meds.map((med): MedStat => {
     let scheduled = 0;
     let taken = 0;
-    for (let d = from.startOf("day"); d.isBefore(today, "day"); d = d.add(1, "day")) {
-      const t = tallyDay([med], d, index);
+    for (const t of tallyDays([med], from.startOf("day"), today.subtract(1, "day"), index)) {
       scheduled += t.scheduled;
       taken += Math.min(t.taken, t.scheduled);
     }

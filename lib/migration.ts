@@ -1,10 +1,9 @@
 import { storage } from "../src/utils/storage";
 import { medsApi } from "./appwrite";
 import { createCloudStore } from "./store/cloud";
-import { createLocalStore } from "./store/local";
+import { clearLocalAdherence, createLocalStore } from "./store/local";
 
 const LOCAL_MEDS_KEY = "meds:local";
-const LOCAL_ADHERENCE_KEY = "adherence:local";
 const LOCAL_USER_NAME_KEY = "local-user-name";
 
 export type MigrationResult = {
@@ -95,7 +94,7 @@ export async function migrateLocalToCloud(cloudUserId: string): Promise<Migratio
   // leftover meds still belong to the same guest profile.
   if (!partial) {
     await storage.set(LOCAL_MEDS_KEY, []);
-    await storage.set(LOCAL_ADHERENCE_KEY, {});
+    await clearLocalAdherence();
     await storage.set(LOCAL_USER_NAME_KEY, "");
   }
 

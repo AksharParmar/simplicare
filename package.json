@@ -9,7 +9,7 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test": "node --experimental-strip-types --no-warnings scripts/test-reminder-plan.mts"
+    "test": "node --experimental-strip-types --no-warnings scripts/test-reminder-plan.mts && node --experimental-strip-types --no-warnings --import ./scripts/test-loader.mjs scripts/test-local-store.mts"
   },
   "dependencies": {
     "@expo-google-fonts/instrument-serif": "^0.4.1",
