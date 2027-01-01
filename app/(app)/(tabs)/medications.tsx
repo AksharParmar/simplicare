@@ -1,6 +1,7 @@
 // Full medication list.
+import { replaceEqualDeep } from "@tanstack/react-query";
 import dayjs from "dayjs";
-import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useRef, useState } from "react";
 import {
   Pressable,
@@ -30,6 +31,7 @@ import { LoadError } from "../../../src/components/feature/LoadError";
 import { MedCalendar } from "../../../src/components/feature/MedCalendar";
 import { useToast } from "../../../src/components/feature/Toast";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { ScrollToTop } from "../../../src/components/navigation/ScrollToTop";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { Segmented } from "../../../src/components/primitives/Segmented";
@@ -50,7 +52,7 @@ import {
   getCalendarStyle,
   setCalendarRange as savePrefRange,
 } from "../../../src/utils/profile-prefs";
-import { type BucketKey, bucketIcon } from "../../../src/utils/time";
+import { type BucketKey, bucketIcon, dayAndOffset } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 
@@ -192,18 +194,31 @@ export default function MedicationsScreen() {
   // on the month grid change the month instead of scrolling the page. The
   // wrapper only reports it when its handler changes.
   const [scrollGesture, setScrollGesture] = useState<PanGestureConfig["block"]>();
-  useScrollToTop(scrollRef);
   const addPress = usePressScale(pressScale.icon);
 
   const [calStyle, setCalStyle] = useState<CalendarStyle>(DEFAULT_CALENDAR_STYLE);
   const [range, setRange] = useState<CalendarRange>(DEFAULT_CALENDAR_RANGE);
   const [anchor, setAnchor] = useState(dayjs());
 
+  const loadedAt = useRef(dayAndOffset());
+
   const load = useCallback(async () => {
     if (!user) return;
+    // Days left in a course and the calendar's "today" are worked out while
+    // drawing, and the calendar remembers each med's start day in local time.
+    // So a new day or time zone needs new objects, even if the load then fails
+    // or finds nothing new.
+    const now = dayAndOffset();
+    if (now !== loadedAt.current) {
+      loadedAt.current = now;
+      setMeds((prev) => prev.map((m) => ({ ...m })));
+    }
     try {
       const docs = await store.meds.list();
-      setMeds(sortByTime(docs.map((d) => toMedication(d, false))));
+      const list = sortByTime(docs.map((d) => toMedication(d, false)));
+      // A reload that finds nothing new keeps the old objects, so the screen
+      // isn't redrawn every time it comes into focus.
+      setMeds((prev) => replaceEqualDeep(prev, list));
       hasData.current = true;
       setLoadError(false);
       return true;
@@ -252,6 +267,7 @@ export default function MedicationsScreen() {
 
   return (
     <LightBackground>
+      <ScrollToTop target={scrollRef} />
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
           ref={scrollRef}

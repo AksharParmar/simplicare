@@ -1,5 +1,6 @@
 // Shown on Home after the phone changes time zone: reminders can follow local
 // time (the default) or stay on home time for the trip. Asked once per zone.
+import { replaceEqualDeep } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { Pressable, Text, View } from "react-native";
@@ -27,11 +28,13 @@ export function TzBanner() {
   const [state, setState] = useState<State>({ kind: "hidden" });
 
   const check = useCallback(async () => {
+    // Runs on every focus; only a different answer redraws the banner.
+    const show = (next: State) => setState((prev) => replaceEqualDeep(prev, next));
     const here = currentZone();
     const home = await getHomeZone();
     if (!home) {
       await setHomeZone(here);
-      return setState({ kind: "hidden" });
+      return show({ kind: "hidden" });
     }
     const mode = await getTzMode();
     if (home.offsetMin === here.offsetMin) {
@@ -40,11 +43,11 @@ export function TzBanner() {
         await setTzMode({ mode: "local" });
         await rescheduleAllReminders(await store.meds.list());
       }
-      return setState({ kind: "hidden" });
+      return show({ kind: "hidden" });
     }
-    if (mode.mode === "home") return setState({ kind: "home", home });
-    if (mode.decidedFor === here.tz) return setState({ kind: "hidden" });
-    setState({ kind: "ask", home, here });
+    if (mode.mode === "home") return show({ kind: "home", home });
+    if (mode.decidedFor === here.tz) return show({ kind: "hidden" });
+    show({ kind: "ask", home, here });
   }, [store]);
 
   useFocusEffect(
