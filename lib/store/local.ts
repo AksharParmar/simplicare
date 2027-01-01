@@ -185,6 +185,8 @@ export function createLocalStore(): Store {
         const months = await readMonths();
         const map = await readMonth(month);
         const day = { ...(map[date] ?? {}) };
+        // The oldest whole-day records have no "|" in their key.
+        if (!time) delete day[medId];
         day[adhKey(medId, time)] = { taken, takenAtISO: taken ? new Date().toISOString() : undefined };
         await writeMonth(month, { ...map, [date]: day }, months);
       }),

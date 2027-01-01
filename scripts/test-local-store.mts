@@ -85,6 +85,13 @@ await test("removing a med drops its adherence in every month", async () => {
   assert.deepEqual((await store.meds.list()).map((m) => m.id), ["m2"]);
 });
 
+await test("clearing a whole-day record leaves nothing behind", async () => {
+  // "m2" on Nov 2 was saved without a time by an older version.
+  await store.adherence.setTaken({ medId: "m2", date: "2026-11-02", taken: false });
+  const own = (await store.adherence.listForDate("2026-11-02")).filter((r) => r.medId === "m2");
+  assert.deepEqual(own.map((r) => r.taken), [false]);
+});
+
 await test("a set during an in-flight read wins over the stale disk value", async () => {
   const { storage } = await import("../src/utils/storage.ts");
   disk.set(P + "race", JSON.stringify("old"));
