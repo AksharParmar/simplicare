@@ -123,6 +123,7 @@ class Account {
     server.session = user;
   }
   async deleteSession() {
+    if (!server.session) throw failure(401, "Nobody is signed in");
     server.session = "";
   }
 }
