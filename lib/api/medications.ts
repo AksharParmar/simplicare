@@ -238,7 +238,7 @@ export type DayTally = { scheduled: number; taken: number };
 // intervals) and how many of those were taken. Today matches doses by exact
 // time, like Home's checkboxes. Past days count a med's taken records up to
 // its scheduled count instead, so editing a dose time later doesn't turn
-// history into "missed"; past doses can't be re-checked at the new time.
+// history into "missed" (pastDoses in lib/past-day.ts shows them the same way).
 export function tallyDay(meds: Medication[], date: Dayjs, index: TakenIndex): DayTally {
   return tallyKey(meds, dayKey(date), index, todayKey().ymd);
 }

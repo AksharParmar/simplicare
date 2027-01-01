@@ -6,8 +6,12 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, { FadeIn, FadeInLeft, FadeInRight } from "react-native-reanimated";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAuth } from "../../lib/auth-context";
+import { cancelFollowUp } from "../../lib/notifications";
+import { type PastDose, pastDoses, writesFor } from "../../lib/past-day";
 import { useStore } from "../../lib/store";
+import type { RawAdherence } from "../../lib/store/types";
 import {
+  expandDosesForDate,
   indexTaken,
   type Medication,
   outcomeOf,
@@ -17,7 +21,9 @@ import {
 } from "../../lib/api/medications";
 import { LightBackground } from "../../src/components/layout/LightBackground";
 import { NavHeader } from "../../src/components/layout/NavHeader";
+import { MedRow } from "../../src/components/feature/MedRow";
 import { SwipePager } from "../../src/components/feature/SwipePager";
+import { useToast } from "../../src/components/feature/Toast";
 import { GlassCard } from "../../src/components/primitives/GlassCard";
 import { Icon } from "../../src/components/primitives/Icon";
 import { SectionLabel } from "../../src/components/primitives/SectionLabel";
@@ -34,6 +40,9 @@ type DayCell = {
   // "none" = nothing scheduled (before any med existed, an interval off day,
   // or outside this month): neither taken nor missed.
   state: "taken" | "missed" | "today" | "upcoming" | "none";
+  // A day that's over and had doses, so it can be opened and corrected.
+  // Today is checked off on Home.
+  canOpen: boolean;
 };
 
 const WEEKDAY_LABELS = ["S", "M", "T", "W", "T", "F", "S"];
@@ -68,7 +77,8 @@ function buildGrid(month: Dayjs, meds: Medication[], index: TakenIndex): DayCell
       if (isToday) state = outcome === "taken" ? "taken" : "today";
       else state = outcome;
     }
-    cells.push({ date: d, inMonth, isToday, state });
+    const canOpen = !isToday && !isFuture && expandDosesForDate(meds, d).length > 0;
+    cells.push({ date: d, inMonth, isToday, state, canOpen });
     if (i >= 27 && d.isAfter(endOfMonth)) {
       const wkStart = Math.floor((cells.length - 1) / 7) * 7;
       const wk = cells.slice(wkStart);
@@ -81,7 +91,7 @@ function buildGrid(month: Dayjs, meds: Medication[], index: TakenIndex): DayCell
   return cells;
 }
 
-function Cell({ cell }: { cell: DayCell }) {
+function Cell({ cell, selected, onOpen }: { cell: DayCell; selected: boolean; onOpen: () => void }) {
   const s = cell.state;
   // In-month days with nothing scheduled get a faint ring so the grid keeps
   // its rhythm without reading as missed.
@@ -93,10 +103,21 @@ function Cell({ cell }: { cell: DayCell }) {
   const borderColor = s === "today" ? color.teal : faint ? color.hairline : "rgba(0,0,0,0.18)";
 
   return (
-    <View
-      style={{ flex: 1, alignItems: "center", paddingVertical: 6 }}
-      accessible={cell.inMonth}
-      accessibilityLabel={`${cell.date.format("dddd, MMMM D")}${cell.isToday && s !== "today" ? ", today" : ""}: ${STATE_WORDS[s]}`}
+    <Pressable
+      onPress={onOpen}
+      disabled={!cell.canOpen}
+      style={{
+        flex: 1,
+        alignItems: "center",
+        paddingVertical: 6,
+        borderRadius: 14,
+        backgroundColor: selected ? color.pale : "transparent",
+      }}
+      accessible={cell.inMonth || cell.canOpen}
+      accessibilityRole={cell.canOpen ? "button" : undefined}
+      accessibilityState={cell.canOpen ? { selected } : undefined}
+      accessibilityHint={cell.canOpen ? "Shows this day's doses so you can correct them" : undefined}
+      accessibilityLabel={`${cell.date.format("dddd, MMMM D")}${cell.isToday && s !== "today" ? ", today" : ""}${cell.inMonth ? `: ${STATE_WORDS[s]}` : ""}`}
     >
       <View
         style={{
@@ -127,7 +148,7 @@ function Cell({ cell }: { cell: DayCell }) {
       >
         {cell.date.date()}
       </Text>
-    </View>
+    </Pressable>
   );
 }
 
@@ -173,10 +194,13 @@ export default function CalendarScreen() {
   // The month whose data is on screen. It lags `month` while a fetch is in
   // flight, so the previous grid stays visible (dimmed) instead of collapsing
   // to a spinner, then the new one slides in.
-  const [shown, setShown] = useState<{ month: Dayjs; meds: Medication[]; index: TakenIndex } | null>(
+  const [shown, setShown] = useState<{ month: Dayjs; meds: Medication[]; records: RawAdherence[] } | null>(
     null
   );
   const latest = useRef(0);
+  // The past day opened below the grid (YYYY-MM-DD).
+  const [openDay, setOpenDay] = useState<string | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     if (!user) return;
@@ -191,7 +215,7 @@ export default function CalendarScreen() {
         setShown({
           month,
           meds: docs.map((d) => toMedication(d, false)),
-          index: indexTaken(records),
+          records,
         });
       })
       .catch(() => {
@@ -201,15 +225,50 @@ export default function CalendarScreen() {
 
   const step = (by: 1 | -1) => {
     setDir(by);
+    setOpenDay(null);
     setMonth((m) => m.add(by, "month"));
   };
 
   const loading = !shown || !shown.month.isSame(month, "month");
   const shownMonth = shown?.month ?? month;
+  const index = useMemo(() => indexTaken(shown?.records ?? []), [shown]);
   const grid = useMemo(
-    () => buildGrid(shownMonth, shown?.meds ?? [], shown?.index ?? new Map()),
-    [shownMonth, shown]
+    () => buildGrid(shownMonth, shown?.meds ?? [], index),
+    [shownMonth, shown, index]
   );
+  const openDoses = useMemo(
+    () => (openDay && shown ? pastDoses(expandDosesForDate(shown.meds, dayjs(openDay)), index.get(openDay)) : []),
+    [openDay, shown, index]
+  );
+
+  // Meds with a save on its way. One change can write several records, so a
+  // second tap on the same med waits for the first to finish.
+  const saving = useRef(new Set<string>());
+
+  const correct = async (dose: PastDose) => {
+    if (!openDay || saving.current.has(dose.med.id)) return;
+    const date = openDay;
+    const medId = dose.med.id;
+    const writes = writesFor(dose, openDoses, index.get(date));
+    const isThisDay = (r: RawAdherence) => r.medId === medId && r.date === date;
+    const before = (shown?.records ?? []).filter(isThisDay);
+    const after = before.filter((r) => !writes.some((w) => w.time === (r.time ?? undefined)));
+    const show = (own: RawAdherence[]) =>
+      setShown((s) => s && { ...s, records: [...s.records.filter((r) => !isThisDay(r)), ...own] });
+
+    saving.current.add(medId);
+    show([...after, ...writes.map((w) => ({ medId, date, ...w }))]);
+    try {
+      for (const w of writes) await store.adherence.setTaken({ medId, date, ...w });
+      // Just after midnight, last night's "still due" nudge can still be waiting.
+      if (!dose.taken) await cancelFollowUp(medId, date, dose.timeHHmm);
+    } catch {
+      show(before);
+      toast("error", `Couldn't save ${dose.med.name}. Check your connection and try again.`);
+    } finally {
+      saving.current.delete(medId);
+    }
+  };
 
   const weeks: DayCell[][] = useMemo(() => {
     const out: DayCell[][] = [];
@@ -293,7 +352,19 @@ export default function CalendarScreen() {
                     {weeks.map((wk, wi) => (
                       <View key={wi} style={{ flexDirection: "row" }}>
                         {wk.map((cell, ci) => (
-                          <Cell key={ci} cell={cell} />
+                          <Cell
+                            key={ci}
+                            cell={cell}
+                            selected={cell.canOpen && cell.date.format("YYYY-MM-DD") === openDay}
+                            onOpen={() => {
+                              haptic.selection();
+                              const ymd = cell.date.format("YYYY-MM-DD");
+                              // On the 1st, yesterday is one of the faded days
+                              // from last month: open it in its own month.
+                              if (!cell.inMonth) step(cell.date.isBefore(shownMonth) ? -1 : 1);
+                              setOpenDay((d) => (d === ymd ? null : ymd));
+                            }}
+                          />
                         ))}
                       </View>
                     ))}
@@ -302,6 +373,31 @@ export default function CalendarScreen() {
               </SwipePager>
             )}
           </GlassCard>
+
+          {openDay && openDoses.length > 0 ? (
+            <Animated.View key={openDay} entering={FadeIn.duration(200)} style={{ marginTop: 18 }}>
+              <SectionLabel style={{ paddingTop: 0 }}>{dayjs(openDay).format("dddd, MMM D")}</SectionLabel>
+              <View style={[styles.summary, { paddingVertical: 0, paddingHorizontal: 16 }]}>
+                {openDoses.map((d, i) => (
+                  // No "Taken 8:14 AM" stamp: a correction is saved with the
+                  // time it was made, not when the dose was taken.
+                  <MedRow
+                    key={d.key}
+                    name={d.med.name}
+                    timeLabel={d.timeLabel}
+                    dose={d.med.dose}
+                    taken={d.taken}
+                    first={i === 0}
+                    onToggle={() => correct(d)}
+                  />
+                ))}
+              </View>
+            </Animated.View>
+          ) : grid.some((c) => c.canOpen) ? (
+            <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, marginTop: 12, paddingHorizontal: 4 }}>
+              Forgot to mark a dose? Tap the day to fix it.
+            </Text>
+          ) : null}
 
           <View style={{ marginTop: 18, paddingHorizontal: 4 }}>
             <SectionLabel style={{ paddingTop: 0 }}>Legend</SectionLabel>

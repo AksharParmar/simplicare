@@ -256,7 +256,8 @@ export const adherenceApi = {
       Query.equal("userId", input.userId),
       Query.equal("medId", input.medId),
       Query.equal("date", input.date),
-      ...(input.time ? [Query.equal("time", input.time)] : []),
+      // No time means the whole-day record, never one dose's.
+      input.time ? Query.equal("time", input.time) : Query.isNull("time"),
       Query.limit(1),
     ]);
     const takenAtISO = input.taken ? new Date().toISOString() : undefined;
