@@ -29,10 +29,13 @@ type Fetchers = {
   now?: () => number;
 };
 
+// `keptAt` is a step count, not a time (see `merge`).
+type Rows = Map<string, { doc: DoseRow; keptAt: number }>;
+
 type Base = {
   // Every record dated `from` or later is in `rows`. Older ones may be too.
   from: string;
-  rows: Map<string, DoseRow>;
+  rows: Rows;
   // Every change the server made up to this time is in `rows`. It's the
   // `$updatedAt` of the first record of a download: later pages can hold newer
   // times, but also miss changes to records on pages already read.
@@ -40,7 +43,7 @@ type Base = {
   startedAt: number;
 };
 
-type Refresh = { from: string; startedAt: number; writes: number; rows: Promise<Map<string, DoseRow>> };
+type Refresh = { from: string; startedAt: number; writes: number; rows: Promise<Rows> };
 
 // Home's streak looks this far back.
 const BASE_DAYS = 90;
@@ -66,13 +69,21 @@ function inServerOrder(a: DoseRow, b: DoseRow): number {
   return x.length - y.length || compare(x, y) || compare(a.$createdAt, b.$createdAt) || compare(a.$id, b.$id);
 }
 
-// The newer version of a record wins, so a slow answer can't undo a later one.
-function merge(rows: Map<string, DoseRow>, incoming: DoseRow[]) {
+// An answer asked for after a record was kept is newer than that record, whatever
+// their times say. If the two requests overlapped, the newer time wins, so a slow
+// answer can't undo a later one.
+function merge(rows: Rows, incoming: DoseRow[], askedAt: number, keptAt: number) {
   for (const doc of incoming) {
     const kept = rows.get(doc.$id);
-    if (kept && ms(kept.$updatedAt) > ms(doc.$updatedAt)) continue;
-    rows.set(doc.$id, Object.fromEntries(KEPT_FIELDS.map((k) => [k, doc[k]])) as DoseRow);
+    if (kept && kept.keptAt > askedAt && ms(kept.doc.$updatedAt) > ms(doc.$updatedAt)) continue;
+    rows.set(doc.$id, { doc: Object.fromEntries(KEPT_FIELDS.map((k) => [k, doc[k]])) as DoseRow, keptAt });
   }
+}
+
+// If the server doesn't accept the question, asking for everything still works.
+function nothingIfRefused(e: unknown): DoseRow[] {
+  if ((e as { code?: number } | null)?.code === 400) return [];
+  throw e;
 }
 
 export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now }: Fetchers) {
@@ -81,6 +92,8 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
   // Goes up when a save starts and when it ends.
   let writes = 0;
   let resets = 0;
+  // Goes up when a request is sent and when its answer is kept.
+  let step = 0;
 
   // False if the phone's clock was set back, too.
   const isWithin = (limit: number, startedAt: number) => {
@@ -91,9 +104,10 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
   async function downloadAll(from: string) {
     const startedAt = now();
     const round = resets;
+    const askedAt = ++step;
     const docs = await fetchWindow(from, LAST_DAY);
-    const rows = new Map<string, DoseRow>();
-    merge(rows, docs);
+    const rows: Rows = new Map();
+    merge(rows, docs, askedAt, ++step);
     // With no records there's no server time to continue from, so the next read
     // downloads everything again (which is nothing).
     const cursor = docs[0]?.$updatedAt;
@@ -102,15 +116,17 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
   }
 
   async function downloadChanges(kept: Base, from: string) {
+    const askedAt = ++step;
     const [changed, older] = await Promise.all([
-      fetchChanged(new Date(ms(kept.cursor) - OVERLAP_MS).toISOString()),
+      fetchChanged(new Date(ms(kept.cursor) - OVERLAP_MS).toISOString()).catch(nothingIfRefused),
       from < kept.from ? fetchWindow(from, dayjs(kept.from).subtract(1, "day").format("YYYY-MM-DD")) : [],
     ]);
     // The record the cursor came from is always in the overlap. If not even that
     // comes back, records were deleted or this session can't see them anymore.
     if (!changed.length) return downloadAll(from);
-    merge(kept.rows, older);
-    merge(kept.rows, changed);
+    const keptAt = ++step;
+    merge(kept.rows, older, askedAt, keptAt);
+    merge(kept.rows, changed, askedAt, keptAt);
     kept.from = earlier(kept.from, from);
     if (ms(changed[0].$updatedAt) > ms(kept.cursor)) kept.cursor = changed[0].$updatedAt;
     return kept.rows;
@@ -136,7 +152,10 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
           ? running
           : refresh(from);
       const rows = await shared.rows;
-      return [...rows.values()].filter((d) => d.date >= from && d.date <= to).sort(inServerOrder);
+      return [...rows.values()]
+        .map((r) => r.doc)
+        .filter((d) => d.date >= from && d.date <= to)
+        .sort(inServerOrder);
     },
 
     // Runs a save. Its result isn't kept: the next read gets it from the server,

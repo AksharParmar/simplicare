@@ -206,6 +206,35 @@ await test("answers arriving out of order don't bring back an older value", asyn
   assert.deepEqual(await s.taken(), { a: false });
 });
 
+await test("a later answer wins even if the server that saved it has a slow clock", async () => {
+  const s = setup();
+  s.save("a", { taken: false });
+  await s.today();
+  s.save("a", { taken: true });
+  assert.deepEqual(await s.taken(), { a: true });
+  s.save("a", { taken: false }, s.clock.server - 50);
+  assert.deepEqual(await s.taken(), { a: false });
+});
+
+await test("if the server refuses to list changes, everything is downloaded", async () => {
+  const s = setup();
+  s.save("a", { taken: false });
+  let downloads = 0;
+  let code = 400;
+  const cache = createAdherenceCache({
+    fetchWindow: async () => (downloads++, [...s.rows.values()]),
+    fetchChanged: async () => Promise.reject(Object.assign(new Error("No"), { code })),
+  });
+  const taken = async () => (await cache.listForWindow(TODAY, TODAY))[0].taken;
+  assert.equal(await taken(), false);
+  s.save("a", { taken: true });
+  assert.equal(await taken(), true);
+  // Any other error fails the read, as it always did.
+  code = 401;
+  await assert.rejects(taken());
+  assert.equal(downloads, 2);
+});
+
 await test("more than one page of changes", async () => {
   const s = setup(3);
   s.save("a", {});
