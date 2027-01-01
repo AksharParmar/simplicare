@@ -23,7 +23,14 @@ function fromDoc(d: MedicationDoc): RawMed {
   };
 }
 
+// The longest reads wait for a save, so one that hangs can't keep screens loading.
+const MAX_SAVE_WAIT_MS = 5000;
+
 export function createCloudStore(userId: string): Store {
+  // Saves still on their way. Reads wait for them, so a screen opened right
+  // after a dose is checked off doesn't show it as it was before.
+  const saving = new Set<Promise<void>>();
+
   return {
     kind: "cloud",
     meds: {
@@ -49,6 +56,7 @@ export function createCloudStore(userId: string): Store {
     },
     adherence: {
       async listForDate(date): Promise<RawAdherence[]> {
+        await Promise.all(saving);
         const docs = await adherenceApi.listForDate(userId, date);
         return docs.map((d) => ({
           medId: d.medId,
@@ -59,6 +67,7 @@ export function createCloudStore(userId: string): Store {
         }));
       },
       async listForWindow(from, to) {
+        await Promise.all(saving);
         const docs = await adherenceApi.listForWindow(userId, from, to);
         return docs.map((d) => ({
           medId: d.medId,
@@ -69,7 +78,13 @@ export function createCloudStore(userId: string): Store {
         }));
       },
       async setTaken(input) {
-        await adherenceApi.setTaken({ userId, ...input });
+        const save = adherenceApi.setTaken({ userId, ...input });
+        const settled: Promise<void> = new Promise<void>((resolve) => {
+          save.then(() => resolve(), () => resolve());
+          setTimeout(resolve, MAX_SAVE_WAIT_MS);
+        }).then(() => void saving.delete(settled));
+        saving.add(settled);
+        await save;
       },
     },
   };
