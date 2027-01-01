@@ -71,21 +71,30 @@ async function deleteCloudFile(fileId: string): Promise<void> {
   }
 }
 
-async function readCloudPhotoPrefs(): Promise<string | null> {
-  try {
-    const prefs = (await account.getPrefs()) as Prefs;
-    return prefs?.photoFileId ?? null;
-  } catch {
-    return null;
-  }
-}
+// The load now running. Home asks twice at once on a cold start (mount and
+// focus), and both can use one answer. Requests have no timeout, so a load
+// that has run this long counts as stuck and the next one asks for itself.
+const SHARE_LOAD_MS = 10_000;
+let running: { userId: string; startedAt: number; photo: Promise<string | null> } | null = null;
 
-async function setCloudPhotoPref(fileId: string | null): Promise<void> {
-  const prefs = ((await account.getPrefs()) as Prefs) ?? {};
+// Returns the file id it replaced, so the caller can delete that file. Read
+// from the prefs being rewritten: if the save gets through, the id is known.
+async function setCloudPhotoPref(userId: string, fileId: string | null): Promise<string | null> {
+  const me = await account.get<Prefs>();
+  // Someone else signed in while the photo was uploading. Going on would change
+  // their preferences and delete their photo.
+  if (me.$id !== userId) throw new Error("You're signed in to a different account now.");
+  const prefs = me.prefs ?? {};
   const next: Prefs = { ...prefs };
   if (fileId) next.photoFileId = fileId;
   else delete next.photoFileId;
-  await account.updatePrefs(next);
+  try {
+    await account.updatePrefs(next);
+  } finally {
+    // A load that asked before this must not answer one that starts after it.
+    running = null;
+  }
+  return prefs.photoFileId ?? null;
 }
 
 // Cloud photos are owner-only, so they can't be shown via a plain URL. The SDK
@@ -147,20 +156,38 @@ function ownerPerms(userId: string): string[] {
   ];
 }
 
+async function loadCloudPhoto(userId: string): Promise<string | null> {
+  const prefs = (await account.getPrefs()) as Prefs;
+  const fileId = prefs?.photoFileId;
+  if (!fileId) return null;
+  await ensurePrivate(fileId, userId);
+  try {
+    return await fetchCloudPhoto(fileId);
+  } catch (err) {
+    // The file is gone, which is an answer: there's no photo to show.
+    if ((err as { code?: unknown })?.code === 404) return null;
+    throw err;
+  }
+}
+
 // ---------- Public API ----------
 
+// null means this account has no photo. Throws when that couldn't be checked
+// (offline, for example), so callers can keep the photo they already show.
 export async function loadProfilePhoto(user: AppUser): Promise<string | null> {
   if (user.kind === "local") {
     return kv.get<string | null>(LOCAL_PHOTO_KEY, null);
   }
   if (!config.buckets.photos) return null;
-  const fileId = await readCloudPhotoPrefs();
-  if (!fileId) return null;
-  await ensurePrivate(fileId, user.id);
+  if (running?.userId === user.id && Date.now() - running.startedAt < SHARE_LOAD_MS) {
+    return running.photo;
+  }
+  const mine = { userId: user.id, startedAt: Date.now(), photo: loadCloudPhoto(user.id) };
+  running = mine;
   try {
-    return await fetchCloudPhoto(fileId);
-  } catch {
-    return null;
+    return await mine.photo;
+  } finally {
+    if (running === mine) running = null;
   }
 }
 
@@ -185,16 +212,14 @@ export async function setProfilePhoto(
     );
   }
 
-  const previousFileId = await readCloudPhotoPrefs();
-  const dropPrevious = async () => {
-    if (!previousFileId) return;
-    await deleteCloudFile(previousFileId);
-    await dropCachedPhoto(previousFileId);
+  const dropPhoto = async (fileId: string | null) => {
+    if (!fileId) return;
+    await deleteCloudFile(fileId);
+    await dropCachedPhoto(fileId);
   };
 
   if (srcUri === null) {
-    await setCloudPhotoPref(null);
-    await dropPrevious();
+    await dropPhoto(await setCloudPhotoPref(user.id, null));
     return null;
   }
 
@@ -216,7 +241,6 @@ export async function setProfilePhoto(
     ownerPerms(user.id)
   );
   await kv.set<boolean>(privatizedKey(created.$id), true);
-  await setCloudPhotoPref(created.$id);
-  await dropPrevious();
+  await dropPhoto(await setCloudPhotoPref(user.id, created.$id));
   return fetchCloudPhoto(created.$id);
 }
