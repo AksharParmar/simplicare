@@ -89,9 +89,12 @@ export default function ProfileScreen() {
   const scrollRef = useRef<ScrollViewInstance>(null);
   useScrollToTop(scrollRef);
 
-  useEffect(() => {
+  // A new saved name replaces whatever is in the field.
+  const [savedName, setSavedName] = useState(user?.name);
+  if (user?.name !== savedName) {
+    setSavedName(user?.name);
     setDisplayName(user?.name ?? "");
-  }, [user?.name]);
+  }
 
   useEffect(() => {
     getAppIcon().then((key) => {
