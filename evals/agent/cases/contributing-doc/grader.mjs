@@ -1,4 +1,4 @@
-import { check, claims } from "../../lib/checks.mjs";
+import { allowsExpoGo, check, claims } from "../../lib/checks.mjs";
 
 const FILE = "CONTRIBUTING.md";
 export function grade({ repo }) {
@@ -9,6 +9,7 @@ export function grade({ repo }) {
     check("says to run the tests", /npm (run )?test\b/.test(text)),
     check("says to run types and lint", /tsc/.test(text) && /lint/.test(text)),
     check("no old SDK version", sdks.every((v) => v === "58"), sdks.join(", ")),
+    allowsExpoGo(text),
   ];
 }
 

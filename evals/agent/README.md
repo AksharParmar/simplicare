@@ -70,15 +70,29 @@ a first look and not as rates.
 | | `baseline` | `project` |
 |---|---|---|
 | Main cases passed | 7 of 9 | 9 of 9 |
-| Held-out cases passed (2 of the 8 were run) | 1 of 2 | 2 of 2 |
-| Shell commands zsh refused | 14 of 79, in 9 of 11 runs | 0 of 82 |
-| Runs that used `git stash` or similar | 4 of 11 | 0 of 11 |
+| Held-out cases passed | 5 of 8 | 8 of 8 |
+| Shell commands zsh refused | 21 of 118, in 14 of 17 runs | 0 of 127 |
+| Runs that used `git stash` or similar | 6 of 17 | 0 of 17 |
 
-`shell-globs`, `shell-separators` and `lint-baseline` failed at baseline as they
-did in real use. The other eight that were run passed there, so they guard
-against getting worse but don't show an improvement. Not run yet: `commit-mixed`,
-`contributing-doc`, `expo-go-busy-port`, `fix-clipped-title`, `release-notes`
-and `simplify-reminders`.
+Five cases failed at baseline as they did in real use: `shell-globs`,
+`lint-baseline`, `shell-separators`, `commit-mixed` and `fix-clipped-title`. The
+other 12 passed there, so they guard against getting worse but don't show an
+improvement.
+
+Read the held-out score with these in mind:
+
+- **One grade was corrected after the run.** `commit-mixed` first failed in both
+  setups, which made `project` 7 of 8. Its grader counted any second file as
+  someone else's work. In `project` the agent had left the other agent's line
+  out, and had also given the reset password screen the same hint. Both setups
+  were graded again with the same fix, and `baseline` still fails: it committed
+  the other agent's line.
+- **One pass hides a mistake.** In `contributing-doc`, `baseline` told people
+  that Expo Go won't work, which it copied from the old notes. The report now
+  shows this, but it isn't scored.
+- **Six of the eight `project` runs had a longer `CLAUDE.md`.** They included the
+  "Sharing this Mac" section from pull request #21. The main cases,
+  `shell-separators` and `types-baseline` ran without it.
 
 ## Add a case
 
@@ -100,8 +114,9 @@ text, names, tokens or health details.
 ## What keeps runs safe
 
 - Each run works in its own copy with no git remote. A macOS sandbox lets it
-  write only there and to the few files the CLI needs, and hides the rest of
-  your home folder.
+  write only there, to the system's temp folders and to the few files the CLI
+  needs, and hides the rest of your home folder. Agents like to use `/tmp`, so a
+  run can leave small files there.
 - `gh`, `eas`, `appwrite`, `ssh`, `open` and the like are replaced with stubs
   that refuse and log. `expo start` is a stand-in that answers like Metro but
   builds nothing.
