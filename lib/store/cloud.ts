@@ -25,20 +25,24 @@ function fromDoc(d: MedicationDoc): RawMed {
 
 // The longest reads wait for a save, so one that hangs can't keep screens loading.
 const MAX_SAVE_WAIT_MS = 5000;
+// The most times one read is repeated because doses keep being checked off.
+const MAX_READS = 5;
 
 export function createCloudStore(userId: string): Store {
   // Saves still on their way, and how many have gone through. Reads wait for
-  // the first and go again if the second moved, so a screen opened around the
+  // the first and go again while the second moves, so a screen opened around the
   // time a dose is checked off doesn't show it as it was before.
   const saving = new Set<Promise<void>>();
   let saved = 0;
 
   async function readAroundSaves<T>(read: () => Promise<T>): Promise<T> {
-    await Promise.all(saving);
-    const before = saved;
-    const rows = await read();
-    await Promise.all(saving);
-    return saved === before ? rows : read();
+    for (let reads = 1; ; reads++) {
+      await Promise.all(saving);
+      const before = saved;
+      const rows = await read();
+      await Promise.all(saving);
+      if (saved === before || reads === MAX_READS) return rows;
+    }
   }
 
   return {
