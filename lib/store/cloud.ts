@@ -23,7 +23,28 @@ function fromDoc(d: MedicationDoc): RawMed {
   };
 }
 
+// The longest reads wait for a save, so one that hangs can't keep screens loading.
+const MAX_SAVE_WAIT_MS = 5000;
+// The most times one read is repeated because doses keep being checked off.
+const MAX_READS = 5;
+
 export function createCloudStore(userId: string): Store {
+  // Saves still on their way, and how many have gone through. Reads wait for
+  // the first and go again while the second moves, so a screen opened around the
+  // time a dose is checked off doesn't show it as it was before.
+  const saving = new Set<Promise<void>>();
+  let saved = 0;
+
+  async function readAroundSaves<T>(read: () => Promise<T>): Promise<T> {
+    for (let reads = 1; ; reads++) {
+      await Promise.all(saving);
+      const before = saved;
+      const rows = await read();
+      await Promise.all(saving);
+      if (saved === before || reads === MAX_READS) return rows;
+    }
+  }
+
   return {
     kind: "cloud",
     meds: {
@@ -49,7 +70,7 @@ export function createCloudStore(userId: string): Store {
     },
     adherence: {
       async listForDate(date): Promise<RawAdherence[]> {
-        const docs = await adherenceApi.listForDate(userId, date);
+        const docs = await readAroundSaves(() => adherenceApi.listForDate(userId, date));
         return docs.map((d) => ({
           medId: d.medId,
           date: d.date,
@@ -59,7 +80,7 @@ export function createCloudStore(userId: string): Store {
         }));
       },
       async listForWindow(from, to) {
-        const docs = await adherenceApi.listForWindow(userId, from, to);
+        const docs = await readAroundSaves(() => adherenceApi.listForWindow(userId, from, to));
         return docs.map((d) => ({
           medId: d.medId,
           date: d.date,
@@ -69,7 +90,13 @@ export function createCloudStore(userId: string): Store {
         }));
       },
       async setTaken(input) {
-        await adherenceApi.setTaken({ userId, ...input });
+        const save = adherenceApi.setTaken({ userId, ...input });
+        const settled: Promise<void> = new Promise<void>((resolve) => {
+          save.then(() => void saved++).then(() => resolve(), () => resolve());
+          setTimeout(resolve, MAX_SAVE_WAIT_MS);
+        }).then(() => void saving.delete(settled));
+        saving.add(settled);
+        await save;
       },
     },
   };
