@@ -214,4 +214,10 @@ export const storage = {
   async remove(key: string): Promise<void> {
     await enqueue(key, MISSING);
   },
+  // Like `remove`, but throws when the value is still on disk.
+  async removeStrict(key: string): Promise<void> {
+    if (await enqueue(key, MISSING)) return;
+    if (cache.get(key) === MISSING) cache.delete(key);
+    throw new Error("Couldn't save your data. Try again.");
+  },
 };
