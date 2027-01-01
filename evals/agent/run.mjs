@@ -220,7 +220,7 @@ async function worker() {
     results.runs.push(r);
     save();
     const why = r.checks.filter((k) => !k.ok && !k.info).map((k) => k.name).join("; ");
-    console.log(`${r.pass === null ? r.status.toUpperCase() : r.pass ? "pass" : "FAIL"}  ${r.case} #${r.run}  ${r.seconds ?? 0}s ${r.turns ?? "?"} turns${why ? `  (${why})` : ""}`);
+    console.log(`${r.pass === null ? r.status.toUpperCase() : r.pass ? "pass" : "FAIL"}  ${r.case} #${r.run}  ${r.seconds ?? 0}s ${r.turns ?? "?"} turns${r.usage ? `, window ${Math.round(r.usage * 100)}% used` : ""}${why ? `  (${why})` : ""}`);
     if (r.status === "limit") results.stopped = "usage limit reached; remaining runs skipped";
     else if (r.usage && r.usage >= Number(o["stop-at"]) / 100) results.stopped ??= `${Math.round(r.usage * 100)}% of the five-hour window used (--stop-at ${o["stop-at"]}); remaining runs skipped`;
   }

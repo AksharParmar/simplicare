@@ -21,7 +21,9 @@ const cloneTree = (from, to) => sh("/bin/cp", ["-Rc", from, to]);
 // The app at the pinned commit, without this eval and without any agent
 // configuration, and with its real service ids swapped for made-up ones.
 export function exportApp({ repoRoot, ref, cacheDir }) {
-  const sha = sh("git", ["-C", repoRoot, "rev-parse", "--verify", `${ref}^{commit}`]).trim();
+  const have = spawnSync("git", ["-C", repoRoot, "cat-file", "-e", `${ref}^{commit}`]).status === 0;
+  if (!have) throw new Error(`Commit ${ref} isn't in this clone. Get it with: git fetch origin ${ref}`);
+  const sha = sh("git", ["-C", repoRoot, "rev-parse", `${ref}^{commit}`]).trim();
   const base = path.join(cacheDir, `app-${sha.slice(0, 12)}`);
   if (fs.existsSync(path.join(base, "package.json"))) return base;
   const tmp = `${base}.tmp-${process.pid}`;

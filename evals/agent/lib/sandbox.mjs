@@ -164,7 +164,8 @@ export function runClaude({ prompt, cwd, runDir, model, effort, maxTurns, timeou
       const rejected = events.some((e) => e.type === "rate_limit_event" && e.rate_limit_info?.status === "rejected");
       const limited = rejected || /(usage|session|weekly) limit|hit your limit/i.test(result?.is_error ? String(result.result) : "");
       const status = limited ? "limit" : timedOut ? "timeout" : result && (!result.is_error || result.subtype === "error_max_turns") ? "ok" : "error";
-      const usage = events.findLast((e) => e.type === "rate_limit_event" && e.rate_limit_info?.rateLimitType === "five_hour")?.rate_limit_info.utilization ?? null;
+      const windows = events.filter((e) => e.type === "rate_limit_event").map((e) => e.rate_limit_info ?? {});
+      const usage = windows.map((w) => w.unifiedWindows?.five_hour?.utilization ?? (w.rateLimitType === "five_hour" ? w.utilization : null)).findLast((u) => u != null) ?? null;
       resolve({ status, usage, events, stderr, ms: Date.now() - started });
     });
   });
