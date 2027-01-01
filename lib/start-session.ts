@@ -13,10 +13,12 @@ let opening = false;
  * app showing one account on the other's session.
  */
 export async function withSession<T>(start: () => Promise<unknown>, open: () => Promise<T>): Promise<T> {
+  // That sign-in may be done by the time this one is refused.
+  const busy = opening;
   try {
     await start();
   } catch (err) {
-    if ((err as { type?: unknown })?.type !== "user_session_already_exists" || opening) throw err;
+    if ((err as { type?: unknown })?.type !== "user_session_already_exists" || busy || opening) throw err;
     await account.deleteSession("current");
     await start();
   }

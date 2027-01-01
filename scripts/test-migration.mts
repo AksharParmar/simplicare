@@ -470,9 +470,15 @@ await test("a second sign-in can't end the session of one that isn't done", asyn
   for (const password of ["right", "wrong"]) {
     await assert.rejects(signIn("two", password), { type: "user_session_already_exists" });
   }
-  assert.equal(server.session, "one");
+  // The server's answer to this one comes after the first is done.
+  const slow = async () => {
+    await first;
+    await account.createEmailPasswordSession("two", "wrong");
+  };
+  const late = assert.rejects(withSession(slow, async () => {}), { type: "user_session_already_exists" });
   finish();
-  await first;
+  await late;
+  assert.equal(server.session, "one");
   const offline = async () => {
     throw new Error("offline");
   };
