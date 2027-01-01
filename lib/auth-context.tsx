@@ -11,6 +11,7 @@ import { clearChatHistory } from "./chat-history";
 import { countLocalMeds, migrateLocalToCloud, type MigrationResult } from "./migration";
 import { cancelAllReminders } from "./notifications";
 import { clearLocalProfilePhoto } from "./photo-service";
+import { startSession } from "./start-session";
 import { storage } from "../src/utils/storage";
 
 export type AppUser =
@@ -98,13 +99,16 @@ async function moveGuestMeds(cloudUserId: string): Promise<MigrationResult | nul
     if (result?.partial) {
       Alert.alert(
         "Some medications didn't move",
-        "They're still on this phone. Sign in again later to try moving them."
+        "They're still on this phone, but won't remind you until they move. Sign in again later to try moving them."
       );
     }
     return result;
   } catch (err) {
     if (__DEV__) console.warn("[auth] moving guest meds failed", err);
-    Alert.alert("Couldn't move your medications", "They're still on this phone. Sign in again later to try again.");
+    Alert.alert(
+      "Couldn't move your medications",
+      "They're still on this phone, but won't remind you until they move. Sign in again later to try again."
+    );
     return null;
   }
 }
@@ -174,7 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const p = password;
       const n = (name ?? "").trim();
       await account.create(ID.unique(), e, p, n || undefined);
-      await account.createEmailPasswordSession(e, p);
+      await startSession(() => account.createEmailPasswordSession(e, p));
       const me = await account.get();
 
       // If the user was in local mode before signing up, move their data over
@@ -195,12 +199,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const e = email.trim().toLowerCase();
       try {
-        await account.createEmailPasswordSession(e, password);
+        await startSession(() => account.createEmailPasswordSession(e, password));
       } catch (err) {
         // Older builds trimmed passwords at sign-up, so an account created
         // with surrounding spaces stored the trimmed form. Retry with it.
         if (password === password.trim()) throw err;
-        await account.createEmailPasswordSession(e, password.trim());
+        await startSession(() => account.createEmailPasswordSession(e, password.trim()));
       }
       const me = await account.get();
       await offerToMoveGuestMeds(me.$id);
@@ -237,7 +241,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: "Sign-in didn't complete. Please try again." };
       }
 
-      await account.createSession(userId, secret);
+      await startSession(() => account.createSession(userId, secret));
       const me = await account.get();
       const isNewAccount = Date.now() - new Date(me.registration).getTime() < NEW_ACCOUNT_WINDOW_MS;
 

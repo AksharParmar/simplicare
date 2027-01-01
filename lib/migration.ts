@@ -64,6 +64,14 @@ async function moveMed(med: NewMed, medId: string, doses: RawAdherence[], giveUp
   }
 }
 
+// One move at a time: two at once would put every med in the account twice.
+let lastMove: Promise<unknown> = Promise.resolve();
+export function migrateLocalToCloud(cloudUserId: string): Promise<MigrationResult | null> {
+  const move = lastMove.then(() => moveEverything(cloudUserId));
+  lastMove = move.catch(() => {});
+  return move;
+}
+
 /**
  * Moves everything from the local store into the cloud under the given
  * userId. Safe to call when the local store is empty (returns null).
@@ -74,7 +82,7 @@ async function moveMed(med: NewMed, medId: string, doses: RawAdherence[], giveUp
  * Otherwise it stays here untouched, `partial` is true, and the next call
  * carries on from there.
  */
-export async function migrateLocalToCloud(cloudUserId: string): Promise<MigrationResult | null> {
+async function moveEverything(cloudUserId: string): Promise<MigrationResult | null> {
   const localMedsRaw = await storage.get<unknown>(LOCAL_MEDS_KEY, []);
   if (!Array.isArray(localMedsRaw) || localMedsRaw.length === 0) return null;
 
@@ -139,11 +147,15 @@ export async function migrateLocalToCloud(cloudUserId: string): Promise<Migratio
     }
   }
 
+  // A med added here while the others were moving stays as well.
+  if ((await localStore.meds.list()).length > 0) partial = true;
+
   // Keep the guest name while anything is still stored locally, so the
   // leftover meds still belong to the same guest profile.
   if (!partial) {
     await storage.set(LOCAL_MEDS_KEY, []);
     await clearLocalAdherence();
+    await storage.set(CLOUD_IDS_KEY, {});
     await storage.set(LOCAL_USER_NAME_KEY, "");
   }
 

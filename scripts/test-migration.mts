@@ -20,6 +20,7 @@ const server = {
   perMinute: 120,
   transactions: true,
   requests: [] as string[],
+  session: "",
   onRequest: undefined as undefined | ((nth: number, kind: string, changes: Change[]) => unknown),
 };
 const open = new Map<string, Change[]>();
@@ -115,11 +116,21 @@ class Databases {
     });
   }
 }
+class Account {
+  async createEmailPasswordSession(user: string, password: string) {
+    if (server.session) throw Object.assign(failure(401, "A session is active"), { type: "user_session_already_exists" });
+    if (password !== "right") throw Object.assign(failure(401, "Wrong password"), { type: "user_invalid_credentials" });
+    server.session = user;
+  }
+  async deleteSession() {
+    server.session = "";
+  }
+}
 let ids = 0;
 const query = (method: string) => (a: unknown, v: unknown) => JSON.stringify([method, a, v]);
 const client = { setEndpoint() {}, setProject() {}, setPlatform() {} };
 (globalThis as any).fakeAppwrite = {
-  Account: class {},
+  Account,
   Client: class { constructor() { Object.assign(this, client); } },
   Databases,
   Functions: class {},
@@ -145,7 +156,11 @@ for (const k of ["ENDPOINT", "PROJECT_ID", "PLATFORM", "DB_ID"]) process.env[`EX
 process.env.EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID = MED;
 process.env.EXPO_PUBLIC_APPWRITE_ADHERENCE_COLLECTION_ID = DOSE;
 
-const { countLocalMeds, migrateLocalToCloud } = await import("../lib/migration.ts");
+// A new copy of the module, as after the app was closed and opened again.
+const reopenApp = async () => (await import(`../lib/migration.ts?${++ids}`)) as typeof import("../lib/migration.ts");
+let { countLocalMeds, migrateLocalToCloud } = await reopenApp();
+const { account } = await import("../lib/appwrite.ts");
+const { startSession } = await import("../lib/start-session.ts");
 const { clearLocalAdherence, createLocalStore } = await import("../lib/store/local.ts");
 const { storage } = await import("../src/utils/storage.ts");
 const phone = createLocalStore();
@@ -287,6 +302,7 @@ for (const transactions of [true, false]) {
           if (result !== "closed") assert.equal(result!.partial, false);
           else {
             server.onRequest = undefined;
+            ({ countLocalMeds, migrateLocalToCloud } = await reopenApp());
             assert.equal((await migrateLocalToCloud(USER))!.partial, false);
           }
           await assertAllMoved();
@@ -381,6 +397,53 @@ await test("half a move into one account doesn't get in the way of another", asy
   server.onRequest = undefined;
   assert.equal((await migrateLocalToCloud(USER))!.partial, false);
   await assertAllMoved();
+});
+
+await test("a med added during the move stays on the phone with its doses", async () => {
+  await guest({ A: 3 });
+  const added = { name: "Late", dosage: "5 mg", frequency: "once daily", timeHHmm: "08:00", timeOfDayISO: CREATED };
+  server.onRequest = (_, kind) => async () => {
+    if (kind !== "commit") return;
+    const { id } = await phone.meds.create(added);
+    await phone.adherence.setTaken({ medId: id, date: "2027-01-01", time: "08:00", taken: true });
+  };
+  assert.deepEqual(await migrateLocalToCloud(USER), { medsMigrated: 1, adherenceMigrated: 2, partial: true });
+  assert.deepEqual((await phone.meds.list()).map((m) => m.name), ["Late"]);
+  assert.equal((await phone.adherence.listForWindow("0000", "9999")).length, 1);
+  server.onRequest = undefined;
+  assert.equal((await migrateLocalToCloud(USER))!.partial, false);
+  assert.deepEqual(Object.keys(accountOf(USER)).sort(), ["A", "Late"]);
+  assert.equal(Object.keys(accountOf(USER).Late).length, 1);
+});
+
+await test("two moves started at once don't double anything", async () => {
+  await guest({ A: 250, B: 3 });
+  const [first, second] = await Promise.all([migrateLocalToCloud(USER), migrateLocalToCloud(USER)]);
+  assert.equal(first!.medsMigrated, 2);
+  assert.equal(second, null);
+  await assertAllMoved();
+});
+
+await test("a move that fails doesn't stop the next one", async () => {
+  await guest({ A: 3 });
+  const { setStrict } = storage;
+  storage.setStrict = async () => {
+    storage.setStrict = setStrict;
+    throw new Error("disk full");
+  };
+  const failed = assert.rejects(migrateLocalToCloud(USER), /disk full/);
+  assert.equal((await migrateLocalToCloud(USER))!.partial, false);
+  await failed;
+  await assertAllMoved();
+});
+
+await test("the app closing during a sign-in doesn't block the next one", async () => {
+  const signIn = (user: string, password = "right") => startSession(() => account.createEmailPasswordSession(user, password));
+  await signIn("one");
+  await signIn("two");
+  assert.equal(server.session, "two");
+  await account.deleteSession("current");
+  await assert.rejects(signIn("one", "wrong"), /Wrong password/);
 });
 
 await test("nothing is sent when the phone can't save the new ids", async () => {
