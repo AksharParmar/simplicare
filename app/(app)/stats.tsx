@@ -89,13 +89,21 @@ export default function StatsScreen() {
   const load = useCallback(async () => {
     if (!user) return false;
     try {
+      const today = dayjs().startOf("day");
+      // Asked for alongside the items, to save a round trip. Where stats start
+      // depends on the items, so this takes the widest window (the one for no
+      // items) and the days before the start are dropped below.
+      const widest = store.adherence.listForWindow(
+        statsWindow([], today).from.format("YYYY-MM-DD"),
+        today.format("YYYY-MM-DD")
+      );
+      // Not awaited when there are no items, so a failure then is ignored.
+      widest.catch(() => {});
       const docs = await store.meds.list();
       const meds = docs.map((d) => toMedication(d, false));
-      const today = dayjs().startOf("day");
       const { from, capped } = statsWindow(meds, today);
-      const records = meds.length
-        ? await store.adherence.listForWindow(from.format("YYYY-MM-DD"), today.format("YYYY-MM-DD"))
-        : [];
+      const fromYMD = from.format("YYYY-MM-DD");
+      const records = meds.length ? (await widest).filter((r) => r.date >= fromYMD) : [];
       setData({ meds, records, index: indexTaken(records), from, capped, today, nowHHmm: dayjs().format("HH:mm") });
       hasData.current = true;
       setLoadError(false);

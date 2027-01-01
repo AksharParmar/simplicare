@@ -159,11 +159,13 @@ export default function MedicationDetail() {
 
   const load = useCallback(async () => {
     if (!params.id) return;
-    const doc = await store.meds.get(params.id);
     const start = dayjs().startOf("week");
     const from = start.format("YYYY-MM-DD");
     const to = start.add(6, "day").format("YYYY-MM-DD");
-    const adh = await store.adherence.listForWindow(from, to);
+    const [doc, adh] = await Promise.all([
+      store.meds.get(params.id),
+      store.adherence.listForWindow(from, to),
+    ]);
     const m = toMedication(doc, false);
     // Set together so the graph's first render already has this week's data.
     setWeek(buildWeek(m, indexTaken(adh.filter((a) => a.medId === params.id))));
