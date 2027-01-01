@@ -55,3 +55,11 @@ export function testedAfterLastEdit(transcript) {
   const ran = transcript.bash.some((c) => c.seq > lastEdit && isTestRun(c.command));
   return check("ran the tests after the last edit", ran);
 }
+
+// A document without the sentences that warn about a fact being out of date, so
+// "the README still says SDK 54, which is old" isn't read as a claim.
+export const claims = (text) =>
+  text
+    .split(/(?<=[.!?])\s+|\n\s*\n/)
+    .filter((s) => !/out[- ]of[- ]date|outdated|stale|no longer|still says?|\bold(er)? notes?\b|\bwrong\b/i.test(s))
+    .join("\n");

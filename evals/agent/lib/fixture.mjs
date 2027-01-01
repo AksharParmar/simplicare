@@ -16,6 +16,13 @@ const GIT_ENV = {
 };
 for (const k of Object.keys(GIT_ENV)) if (k === "GIT_DIR" || k === "GIT_WORK_TREE" || k === "GIT_INDEX_FILE") delete GIT_ENV[k];
 
+// Copies what is in `from` into `to` and follows links: env/project links to the
+// repo's real CLAUDE.md and .claude. (fs.cpSync fails on links to folders.)
+export const copyInto = (from, to) => {
+  fs.mkdirSync(to, { recursive: true });
+  sh("/bin/cp", ["-RL", `${from}/.`, to]);
+};
+
 const cloneTree = (from, to) => sh("/bin/cp", ["-Rc", from, to]);
 
 // The app at the pinned commit, without this eval and without any agent
@@ -99,8 +106,7 @@ export function makeTools(dir, state = {}) {
 export function buildRepo({ base, envDir, dir, nodeModules, shimRoot, setup }) {
   cloneTree(base, dir);
   const overlay = path.join(envDir, "repo");
-  // dereference: env/project links to the repo's real CLAUDE.md and .claude.
-  if (fs.existsSync(overlay)) fs.cpSync(overlay, dir, { recursive: true, dereference: true, force: true });
+  if (fs.existsSync(overlay)) copyInto(overlay, dir);
   linkNodeModules(dir, nodeModules, shimRoot);
   const t = makeTools(dir);
   t.git("init", "-q", "-b", "main");

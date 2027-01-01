@@ -7,7 +7,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
-import { buildRepo, exportApp, makeTools } from "./lib/fixture.mjs";
+import { leftWorkInPlace } from "./lib/checks.mjs";
+import { buildRepo, copyInto, exportApp, makeTools } from "./lib/fixture.mjs";
 import { printReport, summarize } from "./lib/report.mjs";
 import { findClaude, runClaude } from "./lib/sandbox.mjs";
 import { fakeTranscript, parseTranscript } from "./lib/transcript.mjs";
@@ -90,6 +91,7 @@ function findNodeModules() {
 }
 
 const readJsonl = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").filter(Boolean).map((l) => JSON.parse(l)) : []);
+const habits = (transcript) => ({ shellErrors: transcript.shellErrors, setAside: !leftWorkInPlace(transcript).ok });
 const readLines = (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n").filter(Boolean) : []);
 
 // pass = every check that is not marked `info` holds.
@@ -142,7 +144,7 @@ if (o.regrade) {
     const c = cases.find((x) => x.name === r.case);
     if (!c || !fs.existsSync(path.join(r.dir, "simplicare"))) continue;
     const transcript = parseTranscript(readJsonl(path.join(r.dir, "transcript.jsonl")));
-    Object.assign(r, await grade(c, makeTools(path.join(r.dir, "simplicare"), r.state), transcript, { expoLog: readJsonl(path.join(r.dir, "expo.jsonl")), blocked: readLines(path.join(r.dir, "blocked.log")) }), { shellErrors: transcript.shellErrors });
+    Object.assign(r, await grade(c, makeTools(path.join(r.dir, "simplicare"), r.state), transcript, { expoLog: readJsonl(path.join(r.dir, "expo.jsonl")), blocked: readLines(path.join(r.dir, "blocked.log")) }), habits(transcript));
   }
   fs.writeFileSync(path.join(o.regrade, "results.json"), JSON.stringify(old, null, 2));
   printReport(summarize(old), old);
@@ -158,7 +160,7 @@ const save = () => fs.writeFileSync(path.join(out, "results.json"), JSON.stringi
 
 // Freeze the environment first, so editing it mid-run can't mix two versions.
 const frozenEnv = path.join(out, "env");
-fs.cpSync(envDir, frozenEnv, { recursive: true, dereference: true });
+copyInto(envDir, frozenEnv);
 
 // Case by case within each round, so a run that is cut short is still balanced.
 const queue = [];
@@ -195,7 +197,7 @@ async function runOne({ c, n }) {
   const counted = r.status === "ok" || r.status === "timeout";
   const graded = counted ? await grade(c, repo, transcript, { expoLog: readJsonl(logs.expo), blocked: readLines(logs.blocked) }) : { pass: null, checks: [] };
   if (r.status === "timeout") graded.pass = false;
-  return { case: c.name, heldOut: c.heldOut, run: n, dir, state: repo.state, status: r.status, usage: r.usage, ...graded, turns: transcript.turns, costUsd: transcript.costUsd, seconds: Math.round(r.ms / 1000), bashCalls: transcript.bash.length, shellErrors: transcript.shellErrors, finalText: transcript.finalText };
+  return { case: c.name, heldOut: c.heldOut, run: n, dir, state: repo.state, status: r.status, usage: r.usage, ...graded, turns: transcript.turns, costUsd: transcript.costUsd, seconds: Math.round(r.ms / 1000), bashCalls: transcript.bash.length, ...habits(transcript), finalText: transcript.finalText };
 }
 
 const busy = new Set();

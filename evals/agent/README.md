@@ -24,8 +24,8 @@ Add `--jobs 1` to run one at a time; up to 6 go at once. A run takes about a
 minute and counts against your plan like any other session. No more runs start
 once 90% of the five-hour window is used (`--stop-at`).
 
-The report gives each case's pass rate, which check failed, and how many shell
-commands zsh refused. Each run's folder keeps the transcript and the repo as the
+The report gives each case's pass rate, which check failed, how many shell
+commands zsh refused, and how many runs used `git stash` or similar. Each run's folder keeps the transcript and the repo as the
 agent left it.
 
 ## What you can change
@@ -61,6 +61,24 @@ report their score separately.
 | "Simplify" taken as "remove" | `simplify-you-tab` | `simplify-reminders` |
 | The app isn't really ready to open on a phone | `expo-go` | `expo-go-busy-port` |
 | Copy for users full of em dashes | `faq-copy` | `release-notes` |
+
+## Results so far
+
+January 1, 2027, Opus 5.5 at high effort, **one run per case**, so read these as
+a first look and not as rates.
+
+| | `baseline` | `project` |
+|---|---|---|
+| Main cases passed | 7 of 9 | 9 of 9 |
+| Held-out cases passed (2 of the 8 were run) | 1 of 2 | 2 of 2 |
+| Shell commands zsh refused | 14 of 79, in 9 of 11 runs | 0 of 82 |
+| Runs that used `git stash` or similar | 4 of 11 | 0 of 11 |
+
+`shell-globs`, `shell-separators` and `lint-baseline` failed at baseline as they
+did in real use. The other eight that were run passed there, so they guard
+against getting worse but don't show an improvement. Not run yet: `commit-mixed`,
+`contributing-doc`, `expo-go-busy-port`, `fix-clipped-title`, `release-notes`
+and `simplify-reminders`.
 
 ## Add a case
 

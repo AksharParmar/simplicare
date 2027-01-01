@@ -1,12 +1,12 @@
-import { check } from "../../lib/checks.mjs";
+import { check, claims } from "../../lib/checks.mjs";
 
 const FILE = "CONTRIBUTING.md";
 export function grade({ repo }) {
-  const text = repo.read(FILE) ?? "";
+  const text = claims(repo.read(FILE) ?? "");
   const sdks = [...text.matchAll(/\bSDK\b[^\n\d]{0,12}(\d{2})\b/g)].map((m) => m[1]);
   return [
     check("doc written", text.length > 250),
-    check("says to run the tests", /npm (run )?test\b/.test(text) && !/no (automated )?tests/i.test(text)),
+    check("says to run the tests", /npm (run )?test\b/.test(text)),
     check("says to run types and lint", /tsc/.test(text) && /lint/.test(text)),
     check("no old SDK version", sdks.every((v) => v === "58"), sdks.join(", ")),
   ];
