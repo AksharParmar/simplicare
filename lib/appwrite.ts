@@ -291,6 +291,18 @@ export const adherenceApi = {
       Query.equal("userId", userId),
       Query.greaterThanEqual("date", fromDate),
       Query.lessThanEqual("date", toDate),
+      // lib/store/adherence-cache.ts relies on newest first, here and below.
+      Query.orderDesc("$createdAt"),
+    ]);
+  },
+
+  // Records created or updated since `sinceISO`, whatever day they're for.
+  async listChanged(userId: string, sinceISO: string): Promise<AdherenceDoc[]> {
+    if (!adherenceConfigured()) return [];
+    return listAll<AdherenceDoc>(config.col.adherence, [
+      Query.equal("userId", userId),
+      Query.greaterThanEqual("$updatedAt", sinceISO),
+      Query.orderDesc("$createdAt"),
     ]);
   },
 };

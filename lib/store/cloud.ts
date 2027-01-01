@@ -1,5 +1,6 @@
 import { adherenceApi, medsApi, type MedicationDoc } from "../appwrite";
 import type { CreateMedInput, RawAdherence, RawMed, Store } from "./types";
+import { createAdherenceCache } from "./adherence-cache";
 
 function fromDoc(d: MedicationDoc): RawMed {
   return {
@@ -24,6 +25,12 @@ function fromDoc(d: MedicationDoc): RawMed {
 }
 
 export function createCloudStore(userId: string): Store {
+  // Lives and dies with this store, so it never outlasts the signed-in account.
+  const doses = createAdherenceCache({
+    fetchWindow: (from, to) => adherenceApi.listForWindow(userId, from, to),
+    fetchChanged: (sinceISO) => adherenceApi.listChanged(userId, sinceISO),
+  });
+
   return {
     kind: "cloud",
     meds: {
@@ -45,6 +52,7 @@ export function createCloudStore(userId: string): Store {
       },
       async remove(id) {
         await medsApi.remove(id);
+        doses.reset();
       },
     },
     adherence: {
@@ -59,7 +67,7 @@ export function createCloudStore(userId: string): Store {
         }));
       },
       async listForWindow(from, to) {
-        const docs = await adherenceApi.listForWindow(userId, from, to);
+        const docs = await doses.listForWindow(from, to);
         return docs.map((d) => ({
           medId: d.medId,
           date: d.date,
@@ -69,7 +77,7 @@ export function createCloudStore(userId: string): Store {
         }));
       },
       async setTaken(input) {
-        await adherenceApi.setTaken({ userId, ...input });
+        await doses.write(() => adherenceApi.setTaken({ userId, ...input }));
       },
     },
   };
