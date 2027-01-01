@@ -33,6 +33,12 @@ test("private lock screen hides names", () => {
   assert.equal(p[0].body, "2 supplements due. A quick check-in for today's routine.");
 });
 
+test("private lock screen hides medication names, in follow-ups too", () => {
+  const p = planReminders([med({ id: "m", name: "Lisinopril", dosage: "10 mg", followUp: true })], { ...opts, showNames: false });
+  assert.ok(p.some((x) => x.followUpKey) && p.some((x) => !x.followUpKey));
+  for (const x of p) assert.doesNotMatch(`${x.title} ${x.body}`, /Lisinopril|10 mg/);
+});
+
 test("as-needed and notify:false never remind", () => {
   const p = planReminders([med({ id: "a", name: "Ibuprofen", asNeeded: true, frequency: "prn" }), med({ id: "b", name: "X", notify: false })], opts);
   assert.equal(p.length, 0);
@@ -50,6 +56,13 @@ test("course stops after its end date", () => {
   assert.ok(dates.every((d) => dayjs(d).isBefore(dayjs("2026-12-21"))));
 });
 
+test("courses and follow-ups only land on the chosen weekdays", () => {
+  const p = planReminders([med({ id: "w", name: "Methotrexate", weekdays: [1, 4], endDate: "2026-12-31", followUp: true })], opts);
+  const days = (followUps: boolean) => p.filter((x) => !!x.followUpKey === followUps).map((x) => dayjs((x.trigger as { date: Date }).date).format("ddd MM-DD"));
+  assert.deepEqual(days(false), ["Mon 12-21", "Thu 12-24", "Mon 12-28", "Thu 12-31"]);
+  assert.deepEqual(days(true), ["Mon 12-21", "Thu 12-24"]); // next 7 days only
+});
+
 test("follow-ups: one per dose for 7 days, 30 min later, skipped in quiet hours", () => {
   const m = med({ id: "f", name: "Lisinopril", followUp: true, times: ["08:00", "22:00"], frequency: "twice" });
   const all = planReminders([m], opts).filter((x) => x.followUpKey);
@@ -57,7 +70,7 @@ test("follow-ups: one per dose for 7 days, 30 min later, skipped in quiet hours"
   assert.equal(dayjs((all[0].trigger as { date: Date }).date).format("HH:mm"), "08:30");
   assert.equal(all[0].followUpKey, "f|2026-12-18|08:00");
   const quiet = planReminders([m], { ...opts, quietHours: { start: "22:00", end: "07:00" } }).filter((x) => x.followUpKey);
-  assert.ok(quiet.every((x) => dayjs((x.trigger as { date: Date }).date).format("HH:mm") === "08:30"));
+  assert.ok(quiet.length > 0 && quiet.every((x) => dayjs((x.trigger as { date: Date }).date).format("HH:mm") === "08:30"));
 });
 
 test("quiet hours silence supplements but never medications", () => {
@@ -92,6 +105,19 @@ test("home time while travelling shifts reminders (and weekday across midnight)"
   assert.deepEqual(p[0].trigger, { type: "weekly", weekday: 3, hour: 0, minute: 30 });
   const d = planReminders([med({ id: "d", name: "Daily", times: ["08:00"] })], { ...opts, shiftMin: -300 });
   assert.deepEqual(d[0].trigger, { type: "daily", hour: 3, minute: 0 });
+});
+
+// The reminder's buttons log the dose under data.time, so it must match the schedule.
+test("reminders carry the dose time as entered, even when travel shifts them", () => {
+  const doseFor: Record<string, string> = { "09:15": "08:15", "21:30": "20:30", "09:45": "08:15", "22:00": "20:30" }; // last two are follow-ups
+  for (const o of [{ followUp: true }, { endDate: "2026-12-20" }, { kind: "supplement" }, { kind: "supplement", endDate: "2026-12-20" }]) {
+    const p = planReminders([med({ id: "t", name: "T", frequency: "twice", times: ["08:15", "20:30"], ...o })], { ...opts, shiftMin: 60 });
+    assert.ok(p.length >= 2);
+    for (const { trigger: t, data } of p) {
+      const firesAt = (t.type === "date" ? dayjs(t.date) : now.hour(t.hour).minute(t.minute)).format("HH:mm");
+      assert.equal(data.time, doseFor[firesAt], `${JSON.stringify(o)} firing at ${firesAt}`);
+    }
+  }
 });
 
 test("every-3-days anchors on creation day", () => {
