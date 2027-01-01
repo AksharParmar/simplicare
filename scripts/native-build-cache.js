@@ -32,6 +32,9 @@ function cachePath({ fingerprintHash, runOptions }) {
   return path.join(CACHE_DIR, `android-${fingerprintHash}-${port}${arch}.apk`);
 }
 
+// What the build started from. Expo asks for the fingerprint again afterwards.
+let hashBeforeBuild;
+
 module.exports = {
   async calculateFingerprintHash({ projectRoot, platform }) {
     const { createFingerprintAsync, SourceSkips } = require("@expo/fingerprint");
@@ -45,6 +48,7 @@ module.exports = {
   },
 
   async resolveBuildCache(props) {
+    hashBeforeBuild = props.fingerprintHash;
     if (!canReuse(props) || props.runOptions.buildCache === false) return null;
     const build = cachePath(props);
     if (!fs.existsSync(build)) return null;
@@ -57,17 +61,25 @@ module.exports = {
     // Expo builds only for the connected device's processor. Keep arm64, which
     // covers emulators on Apple silicon and any recent phone.
     if (!canReuse(props) || !fs.readFileSync(props.buildPath).includes("lib/arm64-v8a/")) return null;
+    // Native code edited during the build may or may not be in it, so don't keep it.
+    if (props.fingerprintHash !== hashBeforeBuild) return null;
     const build = cachePath(props);
     const partial = `${build}.${process.pid}`;
-    fs.mkdirSync(CACHE_DIR, { recursive: true });
-    fs.copyFileSync(props.buildPath, partial, fs.constants.COPYFILE_FICLONE);
-    fs.renameSync(partial, build);
+    try {
+      fs.mkdirSync(CACHE_DIR, { recursive: true });
+      fs.copyFileSync(props.buildPath, partial, fs.constants.COPYFILE_FICLONE);
+      fs.renameSync(partial, build);
 
-    const newestFirst = fs
-      .readdirSync(CACHE_DIR)
-      .map((name) => path.join(CACHE_DIR, name))
-      .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-    for (const old of newestFirst.slice(KEEP)) fs.rmSync(old, { force: true });
-    return build;
+      const newestFirst = fs
+        .readdirSync(CACHE_DIR)
+        .map((name) => path.join(CACHE_DIR, name))
+        .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+      for (const old of newestFirst.slice(KEEP)) fs.rmSync(old, { force: true });
+      return build;
+    } catch (error) {
+      // The app is already installed by now, and an error here would stop Metro.
+      console.warn(`Could not keep this build for next time: ${error.message}`);
+      return null;
+    }
   },
 };
