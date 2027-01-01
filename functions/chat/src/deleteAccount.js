@@ -32,6 +32,9 @@ const STOP_AFTER_MS = 24_000;
 // Once the user record is gone they can't try again, so the last sweep gets
 // some of the time that is left.
 const SWEEP_STOP_AFTER_MS = 27_000;
+// Answer by now even if Appwrite never does. The 30 s also covers the start-up
+// time before this code runs.
+const ANSWER_BY_MS = 28_000;
 const SWEEP_PAUSE_MS = 500;
 const PAGE = 100;
 const BATCH = 20;
@@ -180,7 +183,13 @@ export async function handleDeleteAccount({ req, res, log, error, userId }) {
     purgeRateLimitDocs(req, userId).catch((e) => error(`rate-limit cleanup failed: ${e?.message ?? e}`)),
     sleep(stopAt - Date.now()),
   ]);
-  const swept = await Promise.allSettled([sweep("meds"), sweep("adherence")]);
+  const late = sleep(startedAt + ANSWER_BY_MS - Date.now()).then(() => {
+    throw new Error("no answer in time");
+  });
+  const swept = await Promise.allSettled([
+    Promise.race([sweep("meds"), late]),
+    Promise.race([sweep("adherence"), late]),
+  ]);
   await limiter;
   const stuck = swept.filter((r) => r.status === "rejected").map((r) => r.reason?.message ?? r.reason);
   if (stuck.length) {

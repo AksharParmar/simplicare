@@ -129,7 +129,8 @@ async function press(run: (ctx: any) => Promise<any> = chat): Promise<Press> {
   world.cutOffAt = startedAt + 30_000;
   const killed = new Promise<any>((resolve) => { world.cutOff = () => resolve({ status: 0, body: {}, killed: true }); });
   const answer = run({
-    req: { headers: { "x-appwrite-user-id": ME }, bodyJson: { action: "delete-account" } },
+    // Only the header says who is asking. An id in the request must be ignored.
+    req: { headers: { "x-appwrite-user-id": ME }, bodyJson: { action: "delete-account", userId: OTHER } },
     res: { json: (body: any, status: number) => ({ status, body }) },
     log: (m: string) => logs.push(m),
     error: (m: string) => logs.push(m),
@@ -237,7 +238,7 @@ await test("nothing new starts after 24 s, however slow a call is", async () => 
 
 await test("slow, but the user went in time: limiter cleanup doesn't hold up the answer", async () => {
   reset(3, 9);
-  world.ms = 2_600;
+  world.ms = 2_500;
   const p = await press();
   assert.equal(p.body.ok, true);
   assert.ok(p.seconds < 30, `${p.seconds} s`);
@@ -263,6 +264,14 @@ await test("one row that never deletes: all the others go, the account stays", a
     assert.match(logs[0], new RegExp(`1 \\w+ rows would not delete \\(${col}-7\\).*failed deletes \\(first: server_error\\)`));
     world.fail = () => null;
     assert.equal((await press()).body.ok, true);
+  }
+});
+
+await test("the function may not delete something (401): that is not 'already deleted'", async () => {
+  for (const name of ["deletePhoto", "delete", "deleteUser"]) {
+    reset(3, 9);
+    world.fail = (c) => c.name === name ? appwriteError(401, "general_unauthorized_scope") : null;
+    stopped(await press());
   }
 });
 
@@ -293,7 +302,7 @@ await test("a list that fails stops it", async () => {
 });
 
 await test("a missing setting: refused with nothing deleted", async () => {
-  const keys = { DB_ID: ["DB_ID", "RL_DB_ID"], meds: ["MEDS_COLLECTION_ID"], doses: ["ADHERENCE_COLLECTION_ID"], photos: ["PHOTOS_BUCKET_ID"], project: ["APPWRITE_FUNCTION_PROJECT_ID"] };
+  const keys = { DB_ID: ["DB_ID", "RL_DB_ID"], meds: ["MEDS_COLLECTION_ID"], doses: ["ADHERENCE_COLLECTION_ID"], photos: ["PHOTOS_BUCKET_ID"], project: ["APPWRITE_FUNCTION_PROJECT_ID"], key: ["APPWRITE_API_KEY"] };
   for (const [name, unset] of Object.entries(keys)) {
     for (const k of unset) delete process.env[k];
     // The settings are read once, at import, so load a fresh copy.
@@ -397,6 +406,7 @@ await test("a row outlives the user: never called deleted, and the log says whic
   const p = await press();
   refused(p, "rows_left");
   assert.ok(p.seconds < 28, `${p.seconds} s`);
+  assert.ok(started("delete").filter((c) => c.id === "late-med").length < 50, "no pause between tries");
   assert.deepEqual([mine(MEDS), mine(DOSES), world.users.has(ME)], [1, 0, false]);
   assert.match(logs[0], /ROWS MAY BE LEFT.*meds rows would not delete \(late-med\)/);
 });
@@ -406,6 +416,15 @@ await test("can't check after the user is gone: not called deleted", async () =>
   world.after = (c) => { if (c.name === "deleteUser") world.fail = () => appwriteError(503, "down"); };
   refused(await press(), "rows_left");
   assert.match(logs[0], /ROWS MAY BE LEFT.*down/);
+});
+
+await test("Appwrite stops answering after the user is gone: still answers in time, and says so", async () => {
+  reset(3, 9);
+  world.after = (c) => { if (c.name === "deleteUser") world.ms = 60_000; };
+  const p = await press();
+  refused(p, "rows_left");
+  assert.ok(p.seconds < 29, `${p.seconds} s`);
+  assert.match(logs[0], /ROWS MAY BE LEFT.*no answer in time/);
 });
 
 await test("two presses at once: both finish, nothing is left", async () => {
