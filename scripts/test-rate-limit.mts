@@ -33,7 +33,7 @@ globalThis.fetch = (async () => { claude++; return claudeAnswer(); }) as typeof 
 
 function reset(docs: Record<string, object>) {
   server.docs = new Map(Object.entries(docs).map(([k, v]) => [k, { ...v }]));
-  Object.assign(server, { calls: [], trips: 0, verified: true, fail: () => null });
+  Object.assign(server, { calls: [], trips: 0, verified: true, fail: () => null, slow: () => false });
   claude = 0;
   claudeFails = false;
   logs = [];
@@ -150,6 +150,20 @@ await test("charging one counter fails: the answer, the other counter and the lo
   }
 });
 
+await test("one charge is slow: the lock is kept until both are in", async () => {
+  for (const slow of [ME, ALL]) {
+    reset({ [ME]: count(), [ALL]: all() });
+    server.slow = (call: string) => !!claude && call === `update ${slow}`;
+    let atRelease: number[] = [];
+    server.fail = (call: string) => {
+      if (call === `delete ${LOCK}`) atRelease = [ME, ALL].map((k) => server.docs.get(k).tokensDay);
+      return null;
+    };
+    assert.deepEqual(await ask(), [200, "hi", undefined]);
+    assert.deepEqual(atRelease, [350, 950]);
+  }
+});
+
 await test("Claude fails: the request counts, no tokens do, lock released", async () => {
   reset({ [ME]: count(), [ALL]: all() });
   claudeFails = true;
@@ -157,9 +171,8 @@ await test("Claude fails: the request counts, no tokens do, lock released", asyn
   assert.deepEqual(Object.fromEntries(server.docs), { [ME]: count({ minCount: 2, dayCount: 5 }), [ALL]: all() });
 });
 
-await test("a second call that gets past the lock is still charged to the user", async () => {
-  // A failed read of the lock is taken for an abandoned lock, so the second
-  // call goes ahead while the first is still waiting for Claude.
+await test("two calls that overlap are both charged to the user", async () => {
+  // The first call takes so long that the second one takes over its lock.
   reset({ [ME]: count(), [ALL]: all() });
   const fetchNow = globalThis.fetch;
   const answers: (() => void)[] = [];
@@ -167,7 +180,7 @@ await test("a second call that gets past the lock is still charged to the user",
   const arrived = async (k: number) => { while (answers.length < k) await new Promise((r) => setImmediate(r)); };
   const first = ask();
   await arrived(1);
-  fail(`get ${LOCK}`);
+  server.docs.set(LOCK, lock(45));
   const second = ask();
   await arrived(2);
   answers[0]();

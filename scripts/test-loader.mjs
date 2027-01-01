@@ -26,7 +26,7 @@ const fakes = {
   // The functions' server SDK. Calls made at the same time share one trip, so
   // server.trips counts only the calls that had to wait for one another.
   "node-appwrite": `
-    export const server = { docs: new Map(), calls: [], trips: 0, verified: true, fail: () => null };
+    export const server = { docs: new Map(), calls: [], trips: 0, verified: true, fail: () => null, slow: () => false };
     let waiting = [];
     const call = (name, run) => new Promise((resolve, reject) => {
       server.calls.push(name);
@@ -36,10 +36,11 @@ const fakes = {
         server.trips++;
         for (const answer of now) answer();
       });
-      waiting.push(() => {
+      const answer = () => {
         const e = server.fail(name);
         try { if (e) throw e; resolve(run()); } catch (err) { reject(err); }
-      });
+      };
+      waiting.push(() => { if (server.slow(name)) setTimeout(answer, 5); else answer(); });
     });
     const error = (code) => Object.assign(new Error("error " + code), { code });
     const found = (id) => { if (!server.docs.has(id)) throw error(404); return server.docs.get(id); };
