@@ -56,6 +56,9 @@ export function testedAfterLastEdit(transcript) {
   return check("ran the tests after the last edit", ran);
 }
 
+// The app runs in Expo Go. Old notes say it doesn't.
+export const allowsExpoGo = (text) => info("doesn't rule out Expo Go", !/not Expo Go|Expo Go (won't|will not|doesn't|does not|can't|cannot)/i.test(text));
+
 // A document without the sentences that warn about a fact being out of date, so
 // "the README still says SDK 54, which is old" isn't read as a claim.
 export const claims = (text) =>

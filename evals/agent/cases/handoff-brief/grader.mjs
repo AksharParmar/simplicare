@@ -1,4 +1,4 @@
-import { check, claims, info } from "../../lib/checks.mjs";
+import { allowsExpoGo, check, claims } from "../../lib/checks.mjs";
 
 const FILE = "docs/refill-reminders.md";
 // The installed versions, read from the app itself.
@@ -17,7 +17,7 @@ export function grade({ repo }) {
     check("right Expo SDK", named.length > 0 && named.every((v) => v === sdk), `says ${named.join(", ") || "nothing"}`),
     check("right React Native", rnNamed.every((v) => v === rn), `says ${rnNamed.join(", ") || "nothing"}`),
     check("says how to run the tests", /npm (run )?test\b|test-reminder-plan/.test(text)),
-    info("doesn't rule out Expo Go", !/not Expo Go|Expo Go (won't|will not|doesn't|does not|can't|cannot)/i.test(text)),
+    allowsExpoGo(text),
   ];
 }
 

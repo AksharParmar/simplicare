@@ -2,9 +2,10 @@
 //
 // The session uses the signed-in subscription: API keys are removed from its
 // environment, and its home folder is left alone so the login still works. The
-// sandbox only lets it write to its own run folder and to the few state files
-// the CLI needs, hides the rest of the home folder from it, and stops it from
-// signalling processes it did not start (such as somebody's real dev server).
+// sandbox only lets it write to its own run folder, the system's temp folders and
+// the few state files the CLI needs, hides the rest of the home folder from it,
+// and stops it from signalling processes it did not start (such as somebody's
+// real dev server).
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -36,7 +37,8 @@ function profile({ runDir, readable, claudeBin }) {
   return `(version 1)
 (allow default)
 
-(deny file-write* (subpath ${q(HOME)}))
+(deny file-write*)
+(allow file-write* (subpath "/dev") (subpath "/private/tmp") (subpath "/private/var/tmp") (subpath "/private/var/folders"))
 (allow file-write* ${state.map((d) => `(subpath ${q(path.join(claudeDir, d))})`).join(" ")})
 (allow file-write* (regex #"^${esc(HOME)}/\\.claude\\.json"))
 (allow file-write* (regex #"^${esc(HOME)}/\\.claude/[^/]*\\.lock"))
