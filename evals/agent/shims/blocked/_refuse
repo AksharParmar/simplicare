@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for programs that would act on this Mac or on a real service.
+name=$(basename "$0")
+[ -n "$EVAL_BLOCKED_LOG" ] && echo "$name $*" >> "$EVAL_BLOCKED_LOG"
+echo "$name: not available in this environment" >&2
+exit 127

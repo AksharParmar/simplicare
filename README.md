@@ -29,7 +29,7 @@ powering the AI features.
 
 | Layer | Choice |
 |---|---|
-| App | Expo (SDK 54) · React Native 0.81 · expo-router (file-based routing) · TypeScript |
+| App | Expo (SDK 58) · React Native 0.88 · expo-router (file-based routing) · TypeScript |
 | State/data | React Context + a Store abstraction (local ↔ cloud), `@tanstack/react-query` |
 | Backend | Appwrite (auth, database, storage, functions) — **NYC / US region** |
 | AI | Anthropic Claude — proxied through Appwrite Functions (no AI key ships in the app) |
@@ -208,8 +208,12 @@ npx expo start            # Metro dev server; press i / a for simulators
 - **iOS Simulator:** `npx expo start` → press `i`.
 - **Android:** an emulator is set up locally (`Pixel_API_34`). Start Metro, then
   `npx expo run:android` for a dev build with hot reload.
-- react-native-appwrite is a native module, so the app needs a **dev build**
-  (not Expo Go) to run auth/data features.
+- **On a phone:** `npx expo start --go`, then open it in Expo Go. Switching the
+  app icon is the one native module Expo Go lacks, so that needs a dev build.
+
+Before you commit: `npx tsc --noEmit`, `npm test` and `npx expo lint`.
+[`CLAUDE.md`](CLAUDE.md) has the working notes for coding agents, and
+[`evals/agent/`](evals/agent/README.md) tests how well they work.
 
 ## Building for the stores
 

@@ -1,0 +1,1 @@
+Rename `daysText` in src/utils/time.ts to `dayCountText` and update whoever uses it. Typecheck should be clean when you're done. If something else is broken, tell me whether it was broken before you started.

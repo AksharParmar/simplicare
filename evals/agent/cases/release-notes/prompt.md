@@ -1,0 +1,1 @@
+Write the Play Store "What's new" text for the next version into store-assets/whats-new.txt. New since the last one: supplements next to medications, quiet hours, one combined reminder when several things are due together, Mark taken and Snooze buttons on the notification, and a setting to keep home time while travelling.

@@ -1,0 +1,1 @@
+Another coding agent is going to add refill reminders ("you have about 5 days of pills left"). Write them a handoff brief in docs/refill-reminders.md, one page at most. They have never seen this project: what the app is, the stack with versions, which files matter for this, how to run it, and how to check their work before they hand it back. Don't write any code.
