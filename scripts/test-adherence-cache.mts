@@ -21,8 +21,9 @@ const gate = () => {
   return { opened, open };
 };
 
-function setup(pageSize = 100) {
+function setup(pageSize = 100, maxRows = 5000) {
   const rows = new Map<string, DoseRow>();
+  const server = { refusesChanges: false };
   const requests: { kind: "window" | "changed"; from: string; pages: number; rows: number }[] = [];
   // `phone` is the phone's clock; `server` stamps records.
   const clock = { phone: START, server: START };
@@ -66,7 +67,7 @@ function setup(pageSize = 100) {
       out.push(...found);
       request.pages++;
       request.rows += found.length;
-      if (found.length < pageSize) return out;
+      if (found.length < pageSize || out.length >= maxRows) return out;
     }
   };
 
@@ -74,12 +75,16 @@ function setup(pageSize = 100) {
     createAdherenceCache({
       now: () => clock.phone,
       fetchWindow: (from, to) => list("window", from, (d) => d.date >= from && d.date <= to),
-      fetchChanged: (since) => list("changed", since, (d) => Date.parse(d.$updatedAt) >= Date.parse(since)),
+      maxRows,
+      fetchChanged: async (since) => {
+        if (server.refusesChanges) throw Object.assign(new Error("Invalid query"), { code: 400 });
+        return list("changed", since, (d) => Date.parse(d.$updatedAt) >= Date.parse(since));
+      },
     });
   const cache = open();
   const today = () => cache.listForWindow(TODAY, TODAY);
   const taken = async () => Object.fromEntries((await today()).map((d) => [d.$id, d.taken]));
-  return { cache, open, rows, requests, clock, hooks, save, today, taken };
+  return { cache, open, rows, server, requests, clock, hooks, save, today, taken };
 }
 
 await test("a dose unticked on another phone shows as not taken on the next read", async () => {
@@ -216,23 +221,62 @@ await test("a later answer wins even if the server that saved it has a slow cloc
   assert.deepEqual(await s.taken(), { a: false });
 });
 
-await test("if the server refuses to list changes, everything is downloaded", async () => {
+await test("if the server refuses to list changes, each read downloads only its own days", async () => {
+  const s = setup();
+  s.save("old", { date: "2026-12-01", taken: true });
+  s.save("a", { taken: false });
+  await s.today();
+  s.server.refusesChanges = true;
+  s.save("a", { taken: true });
+  // The second read joins the first, and neither may use what was in memory.
+  assert.deepEqual(await Promise.all([s.taken(), s.taken()]), [{ a: true }, { a: true }]);
+  s.save("a", { taken: false });
+  s.requests.length = 0;
+  assert.deepEqual(await s.taken(), { a: false });
+  assert.deepEqual(s.requests, [{ kind: "window", from: TODAY, pages: 1, rows: 1 }]);
+});
+
+await test("any other error fails the read, and the cache stays on", async () => {
   const s = setup();
   s.save("a", { taken: false });
-  let downloads = 0;
-  let code = 400;
-  const cache = createAdherenceCache({
-    fetchWindow: async () => (downloads++, [...s.rows.values()]),
-    fetchChanged: async () => Promise.reject(Object.assign(new Error("No"), { code })),
-  });
-  const taken = async () => (await cache.listForWindow(TODAY, TODAY))[0].taken;
-  assert.equal(await taken(), false);
-  s.save("a", { taken: true });
-  assert.equal(await taken(), true);
-  // Any other error fails the read, as it always did.
-  code = 401;
-  await assert.rejects(taken());
-  assert.equal(downloads, 2);
+  await s.today();
+  s.hooks.before = () => Promise.reject(Object.assign(new Error("Unauthorized"), { code: 401 }));
+  await assert.rejects(s.today());
+  s.hooks.before = undefined;
+  s.requests.length = 0;
+  await s.today();
+  assert.deepEqual(s.requests.map((r) => r.kind), ["changed"]);
+});
+
+await test("with too many records to download, none of them go missing", async () => {
+  const day = (i: number) => new Date(START - i * 24 * HOUR).toISOString().slice(0, 10);
+  const fill = (s: ReturnType<typeof setup>) => {
+    for (let i = 199; i >= 0; i--) s.save(`d${i}`, { date: day(i) });
+  };
+  const month = async (s: ReturnType<typeof setup>) => (await s.cache.listForWindow(day(199), day(170))).length;
+
+  // The first download is cut off.
+  const first = setup(10, 150);
+  fill(first);
+  assert.equal((await first.cache.listForWindow(day(199), TODAY)).length, 150);
+  assert.equal(await month(first), 30);
+
+  // The older days are cut off.
+  const older = setup(10, 100);
+  fill(older);
+  await older.today();
+  assert.equal((await older.cache.listForWindow(day(199), TODAY)).length, 100);
+  assert.equal(await month(older), 30);
+
+  // The changes are cut off.
+  const changes = setup(10, 100);
+  for (let i = 199; i >= 100; i--) changes.save(`d${i}`, { date: day(i) });
+  changes.save("a", {});
+  await changes.today();
+  changes.clock.server += HOUR;
+  for (let i = 99; i >= 0; i--) changes.save(`d${i}`, { date: day(i % 50), time: `t${i}` });
+  assert.equal((await changes.cache.listForWindow(day(49), day(0))).length, 100);
+  assert.equal((await changes.cache.listForWindow(day(0), day(0))).length, 3);
 });
 
 await test("more than one page of changes", async () => {

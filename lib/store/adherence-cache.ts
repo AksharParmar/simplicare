@@ -26,6 +26,8 @@ type Fetchers = {
   // Both must return the newest-created record first (see `cursor`).
   fetchWindow(from: string, to: string): Promise<DoseRow[]>;
   fetchChanged(sinceISO: string): Promise<DoseRow[]>;
+  // An answer this long may have been cut off.
+  maxRows: number;
   now?: () => number;
 };
 
@@ -43,7 +45,8 @@ type Base = {
   startedAt: number;
 };
 
-type Refresh = { from: string; startedAt: number; writes: number; rows: Promise<Rows> };
+// No rows: the cache turned itself off (see `off`).
+type Refresh = { from: string; startedAt: number; writes: number; rows: Promise<Rows | null> };
 
 // Home's streak looks this far back.
 const BASE_DAYS = 90;
@@ -80,13 +83,12 @@ function merge(rows: Rows, incoming: DoseRow[], askedAt: number, keptAt: number)
   }
 }
 
-// If the server doesn't accept the question, asking for everything still works.
-function nothingIfRefused(e: unknown): DoseRow[] {
-  if ((e as { code?: number } | null)?.code === 400) return [];
+function nullIfRefused(e: unknown): null {
+  if ((e as { code?: number } | null)?.code === 400) return null;
   throw e;
 }
 
-export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now }: Fetchers) {
+export function createAdherenceCache({ fetchWindow, fetchChanged, maxRows, now = Date.now }: Fetchers) {
   let base: Base | null = null;
   let running: Refresh | null = null;
   // Goes up when a save starts and when it ends.
@@ -94,6 +96,9 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
   let resets = 0;
   // Goes up when a request is sent and when its answer is kept.
   let step = 0;
+  // Set for good when the server refuses to list changes, or there are too many
+  // records to keep them all. Each read then downloads only the days it's for.
+  let off = false;
 
   // False if the phone's clock was set back, too.
   const isWithin = (limit: number, startedAt: number) => {
@@ -101,11 +106,18 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
     return age >= 0 && age < limit;
   };
 
+  function turnOff() {
+    off = true;
+    base = null;
+    return null;
+  }
+
   async function downloadAll(from: string) {
     const startedAt = now();
     const round = resets;
     const askedAt = ++step;
     const docs = await fetchWindow(from, LAST_DAY);
+    if (docs.length >= maxRows) return turnOff();
     const rows: Rows = new Map();
     merge(rows, docs, askedAt, ++step);
     // With no records there's no server time to continue from, so the next read
@@ -118,9 +130,10 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
   async function downloadChanges(kept: Base, from: string) {
     const askedAt = ++step;
     const [changed, older] = await Promise.all([
-      fetchChanged(new Date(ms(kept.cursor) - OVERLAP_MS).toISOString()).catch(nothingIfRefused),
+      fetchChanged(new Date(ms(kept.cursor) - OVERLAP_MS).toISOString()).catch(nullIfRefused),
       from < kept.from ? fetchWindow(from, dayjs(kept.from).subtract(1, "day").format("YYYY-MM-DD")) : [],
     ]);
+    if (!changed || changed.length >= maxRows || older.length >= maxRows) return turnOff();
     // The record the cursor came from is always in the overlap. If not even that
     // comes back, records were deleted or this session can't see them anymore.
     if (!changed.length) return downloadAll(from);
@@ -145,6 +158,7 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
 
   return {
     async listForWindow(from: string, to: string): Promise<DoseRow[]> {
+      if (off) return fetchWindow(from, to);
       // Screens that load together share one request, but never one that may have
       // been answered before a save on this phone.
       const shared =
@@ -152,6 +166,7 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, now = Date.now
           ? running
           : refresh(from);
       const rows = await shared.rows;
+      if (!rows) return fetchWindow(from, to);
       return [...rows.values()]
         .map((r) => r.doc)
         .filter((d) => d.date >= from && d.date <= to)

@@ -117,6 +117,9 @@ async function listAll<T extends Models.Document>(collectionId: string, queries:
   return out;
 }
 
+// `listAll` stops here, even if there's more.
+export const MAX_LIST_ROWS = PAGE_SIZE * MAX_PAGES;
+
 // Server-shape (Appwrite document attributes).
 export type MedicationDoc = Models.Document & {
   userId: string;

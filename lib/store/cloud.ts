@@ -1,4 +1,4 @@
-import { adherenceApi, medsApi, type MedicationDoc } from "../appwrite";
+import { adherenceApi, MAX_LIST_ROWS, medsApi, type MedicationDoc } from "../appwrite";
 import type { CreateMedInput, RawAdherence, RawMed, Store } from "./types";
 import { createAdherenceCache } from "./adherence-cache";
 
@@ -29,6 +29,7 @@ export function createCloudStore(userId: string): Store {
   const doses = createAdherenceCache({
     fetchWindow: (from, to) => adherenceApi.listForWindow(userId, from, to),
     fetchChanged: (sinceISO) => adherenceApi.listChanged(userId, sinceISO),
+    maxRows: MAX_LIST_ROWS,
   });
 
   return {
