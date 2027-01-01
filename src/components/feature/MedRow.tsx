@@ -1,4 +1,4 @@
-import dayjs from "dayjs";
+import { memo } from "react";
 import { Text, View } from "react-native";
 import { color, font } from "../../theme/tokens";
 import { haptic } from "../../utils/haptics";
@@ -10,13 +10,15 @@ import type { ItemKind } from "../../utils/item-kind";
 import { KindBadge } from "./KindBadge";
 
 type Props = {
+  // Handed back to onToggle and onOpen, so every row can share one function.
+  id: string;
   name: string;
   timeLabel: string;
   dose: string;
   taken: boolean;
-  // When it was marked taken: shown as a "Taken 8:14 AM" stamp, the answer
-  // to "did I take it?" (absent on legacy records).
-  takenAtISO?: string;
+  // When it was marked taken, e.g. "8:14 AM": shown as a "Taken 8:14 AM" stamp,
+  // the answer to "did I take it?" (absent on legacy records).
+  takenAt?: string;
   // Time has passed and it isn't taken yet.
   late?: boolean;
   first?: boolean;
@@ -24,19 +26,24 @@ type Props = {
   kind?: ItemKind;
   // Short status after the time, e.g. "Day 3 of 7".
   extra?: string;
-  onToggle: () => void;
-  onOpen?: () => void;
+  onToggle: (id: string) => void;
+  onOpen?: (id: string) => void;
 };
 
-export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, kind, extra, onToggle, onOpen }: Props) {
-  const stamp = taken ? (takenAtISO ? `Taken ${dayjs(takenAtISO).format("h:mm A")}` : "Taken") : null;
+// Memoised, so checking a dose redraws its own row and not the whole list.
+// That only works while each prop is plain text, a number or a flag, and the
+// functions stay the same between renders. Anything that depends on the clock
+// or time zone is worked out by the parent and passed in, or it would go stale.
+export const MedRow = memo(function MedRow({ id, name, timeLabel, dose, taken, takenAt, late, first, kind, extra, onToggle, onOpen }: Props) {
+  const stamp = taken ? (takenAt ? `Taken ${takenAt}` : "Taken") : null;
   // The badge is colour + icon + word; say the kind out loud too.
   const kindWord = kind === "supplement" ? ", supplement" : "";
   const toggle = () => {
     if (taken) haptic.light();
     else haptic.success();
-    onToggle();
+    onToggle(id);
   };
+  const open = onOpen ? () => onOpen(id) : undefined;
   return (
     <View
       style={{
@@ -58,9 +65,9 @@ export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, 
         accessibilityRole="checkbox"
         accessibilityState={{ checked: taken }}
         accessibilityLabel={`${name}${kindWord}${dose ? `, ${dose}` : ""}, ${timeLabel}${extra ? `, ${extra}` : ""}${late ? ", late" : ""}${stamp ? `, ${stamp}` : ""}`}
-        accessibilityActions={onOpen ? [{ name: "activate" }, { name: "open", label: "Open details" }] : undefined}
+        accessibilityActions={open ? [{ name: "activate" }, { name: "open", label: "Open details" }] : undefined}
         onAccessibilityAction={(e) => {
-          if (e.nativeEvent.actionName === "open") onOpen?.();
+          if (e.nativeEvent.actionName === "open") open?.();
           else toggle();
         }}
       >
@@ -69,8 +76,8 @@ export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, 
       <Tappable
         dim
         scaleTo={1}
-        onPress={onOpen}
-        disabled={!onOpen}
+        onPress={open}
+        disabled={!open}
         accessible={false}
         importantForAccessibility="no-hide-descendants"
         style={{ flex: 1, flexDirection: "column", gap: 2 }}
@@ -104,10 +111,10 @@ export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, 
           </View>
         ) : null}
       </Tappable>
-      {onOpen ? (
+      {open ? (
         <Tappable
           scaleTo={pressScale.icon}
-          onPress={onOpen}
+          onPress={open}
           hitSlop={10}
           style={{ padding: 4 }}
           accessible={false}
@@ -118,4 +125,4 @@ export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, 
       ) : null}
     </View>
   );
-}
+});

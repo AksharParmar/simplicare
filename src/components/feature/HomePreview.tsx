@@ -20,11 +20,6 @@ const BASE_H = 640;
 
 const noop = () => {};
 
-// A plausible "taken at" time this morning for the sample rows.
-function sampleTaken(h: number, m: number): string {
-  return dayjs().hour(h).minute(m).toISOString();
-}
-
 function weekStates(): { states: DayState[]; todayIdx: number } {
   const todayIdx = dayjs().day();
   const states = Array.from({ length: 7 }, (_, i): DayState =>
@@ -85,8 +80,8 @@ function Screen() {
           Morning
         </SectionLabel>
         <View style={styles.card}>
-          <MedRow name="Metformin" timeLabel="8:00 AM" dose="500 mg" taken takenAtISO={sampleTaken(8, 4)} first onToggle={noop} />
-          <MedRow name="Vitamin D" timeLabel="8:00 AM" dose="1000 IU" taken takenAtISO={sampleTaken(8, 6)} onToggle={noop} />
+          <MedRow id="metformin" name="Metformin" timeLabel="8:00 AM" dose="500 mg" taken takenAt="8:04 AM" first onToggle={noop} />
+          <MedRow id="vitamin-d" name="Vitamin D" timeLabel="8:00 AM" dose="1000 IU" taken takenAt="8:06 AM" onToggle={noop} />
         </View>
         <AdherenceStrip percent={96} streakDays={12} weekStates={states} todayIdx={todayIdx} />
       </View>

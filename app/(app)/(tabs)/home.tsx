@@ -45,6 +45,7 @@ import { Wordmark } from "../../../src/components/primitives/Wordmark";
 import { useFocusPref } from "../../../src/hooks/useFocusPref";
 import { usePressScale } from "../../../src/hooks/usePressScale";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
+import { useStableCallback } from "../../../src/hooks/useStableCallback";
 import { pressScale } from "../../../src/theme/motion";
 import { color, font, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
@@ -278,6 +279,16 @@ export default function HomeScreen() {
     }
   };
 
+  // The rows are memoised, so they get the same two functions every render.
+  const onToggleRow = useStableCallback((key: string) => {
+    const dose = doses.find((d) => d.key === key);
+    if (dose) onToggle(dose);
+  });
+  const onOpenRow = useStableCallback((key: string) => {
+    const dose = doses.find((d) => d.key === key);
+    if (dose) router.push(`/(app)/medication/${dose.med.id}` as never);
+  });
+
   // Several supplements at one time of day can be checked off together.
   const onMarkAll = async (group: DoseRow[]) => {
     haptic.success();
@@ -476,11 +487,12 @@ export default function HomeScreen() {
                       {items.map((d, i) => (
                         <MedRow
                           key={d.key}
+                          id={d.key}
                           name={d.med.name}
                           timeLabel={d.timeLabel}
                           dose={d.med.dose}
                           taken={d.taken}
-                          takenAtISO={d.takenAtISO}
+                          takenAt={d.takenAtISO ? dayjs(d.takenAtISO).format("h:mm A") : undefined}
                           late={isLate(d)}
                           first={i === 0}
                           kind={mixed ? d.med.kind : undefined}
@@ -488,8 +500,8 @@ export default function HomeScreen() {
                             const c = courseProgress(d.med);
                             return c ? `Day ${c.day} of ${c.total}` : undefined;
                           })()}
-                          onToggle={() => onToggle(d)}
-                          onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
+                          onToggle={onToggleRow}
+                          onOpen={onOpenRow}
                         />
                       ))}
                     </View>
