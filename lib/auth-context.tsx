@@ -87,7 +87,12 @@ async function offerToMoveGuestMeds(cloudUserId: string): Promise<void> {
       { cancelable: false }
     );
   });
-  if (!move) return;
+  if (move) await moveGuestMeds(cloudUserId);
+}
+
+// Never throws: whatever didn't move is still on this phone, so say so and
+// carry on signing in.
+async function moveGuestMeds(cloudUserId: string): Promise<MigrationResult | null> {
   try {
     const result = await migrateLocalToCloud(cloudUserId);
     if (result?.partial) {
@@ -96,9 +101,11 @@ async function offerToMoveGuestMeds(cloudUserId: string): Promise<void> {
         "They're still on this phone. Sign in again later to try moving them."
       );
     }
+    return result;
   } catch (err) {
-    if (__DEV__) console.warn("[auth] migration on sign-in failed", err);
+    if (__DEV__) console.warn("[auth] moving guest meds failed", err);
     Alert.alert("Couldn't move your medications", "They're still on this phone. Sign in again later to try again.");
+    return null;
   }
 }
 
@@ -171,15 +178,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await account.get();
 
       // If the user was in local mode before signing up, move their data over
-      // before flipping the mode flag. Failures here don't block sign-up; we
-      // log and surface partial-migration state to the caller. Reminders for
-      // the migrated meds are rescheduled by ReminderSync once the user is set.
-      let migration: MigrationResult | null = null;
-      try {
-        migration = await migrateLocalToCloud(me.$id);
-      } catch (err) {
-        if (__DEV__) console.warn("[auth] migration step failed", err);
-      }
+      // before flipping the mode flag. Failures here don't block sign-up.
+      // Reminders for the migrated meds are rescheduled by ReminderSync once
+      // the user is set.
+      const migration = await moveGuestMeds(me.$id);
 
       await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
       setUser(cloudUser(me));
@@ -242,11 +244,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Same hand-off as email sign-up: a guest upgrading brings their data.
       let migration: MigrationResult | null = null;
       if (isNewAccount) {
-        try {
-          migration = await migrateLocalToCloud(me.$id);
-        } catch (err) {
-          if (__DEV__) console.warn("[auth] migration step failed", err);
-        }
+        migration = await moveGuestMeds(me.$id);
       } else {
         await offerToMoveGuestMeds(me.$id);
       }
