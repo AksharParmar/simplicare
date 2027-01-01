@@ -109,7 +109,7 @@ async function listAll<T extends Models.Document>(collectionId: string, queries:
       ...queries,
       Query.limit(PAGE_SIZE),
       ...(cursor ? [Query.cursorAfter(cursor)] : []),
-    ]);
+    ], undefined, false); // total: false. Nothing reads it, and counting is a second query on the server.
     out.push(...res.documents);
     if (res.documents.length < PAGE_SIZE) break;
     cursor = res.documents[res.documents.length - 1].$id;
@@ -258,7 +258,7 @@ export const adherenceApi = {
       Query.equal("date", input.date),
       ...(input.time ? [Query.equal("time", input.time)] : []),
       Query.limit(1),
-    ]);
+    ], undefined, false); // total: false, as in listAll
     const takenAtISO = input.taken ? new Date().toISOString() : undefined;
     const data: Omit<AdherenceDoc, keyof Models.Document> = {
       userId: input.userId,
