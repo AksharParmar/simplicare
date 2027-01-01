@@ -42,7 +42,10 @@ export function useProfilePhoto() {
     if (!user) return;
     activeId = user.id;
     const mine = ++version;
-    const uri = await loadProfilePhoto(user);
+    // A failed check isn't "no photo": keep what this account already shows.
+    const uri = await loadProfilePhoto(user).catch(() =>
+      shared.userId === user.id ? shared.uri : null
+    );
     if (mine === version) publish({ userId: user.id, uri });
   }, [user]);
 
