@@ -234,6 +234,8 @@ await test("if the server refuses to list changes, each read downloads only its 
   s.requests.length = 0;
   assert.deepEqual(await s.taken(), { a: false });
   assert.deepEqual(s.requests, [{ kind: "window", from: TODAY, pages: 1, rows: 1 }]);
+  s.save("b", { time: "13:00" });
+  assert.deepEqual((await s.today()).map((d) => d.$id), ["a", "b"]);
 });
 
 await test("any other error fails the read, and the cache stays on", async () => {

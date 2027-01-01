@@ -156,9 +156,11 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, maxRows, now =
     return mine;
   }
 
+  const downloadDays = async (from: string, to: string) => (await fetchWindow(from, to)).sort(inServerOrder);
+
   return {
     async listForWindow(from: string, to: string): Promise<DoseRow[]> {
-      if (off) return fetchWindow(from, to);
+      if (off) return downloadDays(from, to);
       // Screens that load together share one request, but never one that may have
       // been answered before a save on this phone.
       const shared =
@@ -166,7 +168,7 @@ export function createAdherenceCache({ fetchWindow, fetchChanged, maxRows, now =
           ? running
           : refresh(from);
       const rows = await shared.rows;
-      if (!rows) return fetchWindow(from, to);
+      if (!rows) return downloadDays(from, to);
       return [...rows.values()]
         .map((r) => r.doc)
         .filter((d) => d.date >= from && d.date <= to)
