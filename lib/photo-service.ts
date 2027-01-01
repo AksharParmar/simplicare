@@ -79,8 +79,12 @@ let running: { userId: string; startedAt: number; photo: Promise<string | null> 
 
 // Returns the file id it replaced, so the caller can delete that file. Read
 // from the prefs being rewritten: if the save gets through, the id is known.
-async function setCloudPhotoPref(fileId: string | null): Promise<string | null> {
-  const prefs = ((await account.getPrefs()) as Prefs) ?? {};
+async function setCloudPhotoPref(userId: string, fileId: string | null): Promise<string | null> {
+  const me = await account.get<Prefs>();
+  // Someone else signed in while the photo was uploading. Going on would change
+  // their preferences and delete their photo.
+  if (me.$id !== userId) throw new Error("You're signed in to a different account now.");
+  const prefs = me.prefs ?? {};
   const next: Prefs = { ...prefs };
   if (fileId) next.photoFileId = fileId;
   else delete next.photoFileId;
@@ -215,7 +219,7 @@ export async function setProfilePhoto(
   };
 
   if (srcUri === null) {
-    await dropPhoto(await setCloudPhotoPref(null));
+    await dropPhoto(await setCloudPhotoPref(user.id, null));
     return null;
   }
 
@@ -237,6 +241,6 @@ export async function setProfilePhoto(
     ownerPerms(user.id)
   );
   await kv.set<boolean>(privatizedKey(created.$id), true);
-  await dropPhoto(await setCloudPhotoPref(created.$id));
+  await dropPhoto(await setCloudPhotoPref(user.id, created.$id));
   return fetchCloudPhoto(created.$id);
 }
