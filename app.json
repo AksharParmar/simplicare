@@ -116,6 +116,9 @@
     "experiments": {
       "typedRoutes": true
     },
+    "buildCacheProvider": {
+      "plugin": "./scripts/native-build-cache.js"
+    },
     "extra": {
       "router": {},
       "eas": {
