@@ -41,3 +41,5 @@ app-example
 # local LLM context notes (not committed)
 instructions.md
 CLAUDE.local.md
+# the made-up notes the agent eval uses
+!evals/agent/env/*/repo/CLAUDE.local.md

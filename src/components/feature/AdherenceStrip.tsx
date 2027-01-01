@@ -14,6 +14,8 @@ export type DayState = "taken" | "missed" | "today" | "upcoming" | "none";
 type Props = {
   percent: number;
   streakDays: number;
+  // "medication" when the streak only counts medications (user tracks both).
+  streakNoun?: string;
   weekStates: DayState[];
   // Which column is today, so its label stays highlighted even once "taken".
   todayIdx?: number;
@@ -37,6 +39,7 @@ const STATE_WORDS: Record<DayState, string> = {
 export function AdherenceStrip({
   percent,
   streakDays,
+  streakNoun,
   weekStates,
   todayIdx,
   weekLabels = DEFAULT_LABELS,
@@ -45,14 +48,15 @@ export function AdherenceStrip({
   const summary = weekLabels
     .map((_, i) => `${dayjs().day(i).format("dddd")}: ${STATE_WORDS[weekStates[i] ?? "upcoming"]}`)
     .join(", ");
+  const streak = streakNoun ? `${streakDays}-day ${streakNoun} streak` : streakText(streakDays);
   return (
     <Tappable
       scaleTo={pressScale.card}
       onPress={onPress}
       disabled={!onPress}
       accessibilityRole="button"
-      accessibilityLabel={`This week, ${percent}% of doses taken${streakDays > 0 ? `, ${streakText(streakDays)}` : ""}. ${summary}`}
-      accessibilityHint="Opens the adherence calendar"
+      accessibilityLabel={`This week, ${percent}% of doses taken${streakDays > 0 ? `, ${streak}` : ""}. ${summary}`}
+      accessibilityHint={onPress ? "Opens the adherence calendar" : undefined}
     >
       {/* Flat, not glass: it's a summary below the day's doses, not the
           screen's focal point. */}
@@ -66,7 +70,17 @@ export function AdherenceStrip({
           borderColor: color.hairline,
         }}
       >
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+        {/* Wraps so the streak drops below the percentage at large text sizes. */}
+        <View
+          style={{
+            flexDirection: "row",
+            flexWrap: "wrap",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: 8,
+            marginBottom: 14,
+          }}
+        >
           <View>
             <SectionLabel style={{ paddingTop: 0, paddingBottom: 0 }}>This week</SectionLabel>
             <View style={{ flexDirection: "row", alignItems: "baseline", gap: 8, marginTop: 4 }}>
@@ -78,7 +92,7 @@ export function AdherenceStrip({
           </View>
           {streakDays > 0 ? (
             <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.textSecondary, fontVariant: ["tabular-nums"] }}>
-              {streakText(streakDays)}
+              {streak}
             </Text>
           ) : null}
         </View>
@@ -100,6 +114,7 @@ export function AdherenceStrip({
             return (
               <View key={i} style={{ alignItems: "center", gap: 8 }}>
                 <Text
+                  maxFontSizeMultiplier={1.6}
                   style={{
                     fontFamily: isToday ? font.medium : font.regular,
                     fontSize: 12,

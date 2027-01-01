@@ -6,6 +6,8 @@ import { Check } from "../primitives/Check";
 import { Icon } from "../primitives/Icon";
 import { Tappable } from "../primitives/Tappable";
 import { pressScale } from "../../theme/motion";
+import type { ItemKind } from "../../utils/item-kind";
+import { KindBadge } from "./KindBadge";
 
 type Props = {
   name: string;
@@ -18,12 +20,18 @@ type Props = {
   // Time has passed and it isn't taken yet.
   late?: boolean;
   first?: boolean;
+  // Set when the list mixes medications and supplements.
+  kind?: ItemKind;
+  // Short status after the time, e.g. "Day 3 of 7".
+  extra?: string;
   onToggle: () => void;
   onOpen?: () => void;
 };
 
-export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, onToggle, onOpen }: Props) {
+export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, kind, extra, onToggle, onOpen }: Props) {
   const stamp = taken ? (takenAtISO ? `Taken ${dayjs(takenAtISO).format("h:mm A")}` : "Taken") : null;
+  // The badge is colour + icon + word; say the kind out loud too.
+  const kindWord = kind === "supplement" ? ", supplement" : "";
   const toggle = () => {
     if (taken) haptic.light();
     else haptic.success();
@@ -49,7 +57,7 @@ export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, 
         hitSlop={10}
         accessibilityRole="checkbox"
         accessibilityState={{ checked: taken }}
-        accessibilityLabel={`${name}, ${dose}, ${timeLabel}${late ? ", late" : ""}${stamp ? `, ${stamp}` : ""}`}
+        accessibilityLabel={`${name}${kindWord}${dose ? `, ${dose}` : ""}, ${timeLabel}${extra ? `, ${extra}` : ""}${late ? ", late" : ""}${stamp ? `, ${stamp}` : ""}`}
         accessibilityActions={onOpen ? [{ name: "activate" }, { name: "open", label: "Open details" }] : undefined}
         onAccessibilityAction={(e) => {
           if (e.nativeEvent.actionName === "open") onOpen?.();
@@ -77,10 +85,16 @@ export function MedRow({ name, timeLabel, dose, taken, takenAtISO, late, first, 
         >
           {name}
         </Text>
-        <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, fontVariant: ["tabular-nums"] }}>
-          {timeLabel} · {dose}
-          {late ? <Text style={{ color: color.danger }}> · Late</Text> : null}
-        </Text>
+        {/* Time and dose wrap rather than truncate at large text sizes. */}
+        <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 }}>
+          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, fontVariant: ["tabular-nums"], flexShrink: 1 }}>
+            {timeLabel}
+            {dose ? ` · ${dose}` : ""}
+            {extra ? ` · ${extra}` : ""}
+            {late ? <Text style={{ color: color.danger }}> · Late</Text> : null}
+          </Text>
+          {kind ? <KindBadge kind={kind} /> : null}
+        </View>
         {stamp ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 2 }}>
             <Icon name="Check" size={12} color={color.accent} strokeWidth={2.4} />

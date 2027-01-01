@@ -115,26 +115,103 @@ function getKey(): Promise<Uint8Array> {
   return ready;
 }
 
+// Decrypted values, kept for the life of the JS runtime. ChaCha20 runs in
+// plain JS, which Hermes interprets without a JIT, so decrypting a large value
+// (a year of adherence) costs tens to hundreds of ms. Without the cache every
+// screen focus paid that again. Values are shared, not copied: callers must
+// treat what `get` returns as read-only and `set` a new value to change it.
+const MISSING = Symbol("missing");
+// A value is stored but couldn't be read (keystore unavailable, bad data).
+// Never cached, so the next read tries again.
+const UNREADABLE = Symbol("unreadable");
+const cache = new Map<string, unknown>();
+const loading = new Map<string, Promise<unknown>>();
+// Writes are serialized per key and coalesced: a burst of sets (several doses
+// checked at once) encrypts and writes only the newest value.
+// Each resolves to whether the value reached disk.
+const queued = new Map<string, Promise<boolean>>();
+const lastWrite = new Map<string, Promise<boolean>>();
+
+async function readFromDisk(key: string): Promise<{ value: unknown } | null> {
+  // Resolving the key first also runs the one-time plaintext migration.
+  const secret = await getKey().catch(() => null);
+  const raw = await AsyncStorage.getItem(PREFIX + key);
+  if (raw == null) return { value: MISSING };
+  if (!raw.startsWith(ENVELOPE)) return { value: JSON.parse(raw) };
+  // Keystore unavailable: report a miss without caching it, so a later read retries.
+  if (!secret) return null;
+  return { value: JSON.parse(open(secret, raw)) };
+}
+
+async function writeToDisk(key: string, value: unknown): Promise<boolean> {
+  try {
+    if (value === MISSING) {
+      await AsyncStorage.removeItem(PREFIX + key);
+      return true;
+    }
+    const sealed = seal(await getKey(), JSON.stringify(value));
+    await AsyncStorage.setItem(PREFIX + key, sealed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function load(key: string): Promise<unknown> {
+  let p = loading.get(key);
+  if (!p) {
+    p = readFromDisk(key)
+      .then((hit) => {
+        if (!hit) return UNREADABLE;
+        // A set that landed while this read was in flight is newer than disk.
+        if (!cache.has(key)) cache.set(key, hit.value);
+        return cache.get(key);
+      })
+      .catch(() => UNREADABLE)
+      .finally(() => loading.delete(key));
+    loading.set(key, p);
+  }
+  return p;
+}
+
+function enqueue(key: string, value: unknown): Promise<boolean> {
+  cache.set(key, value);
+  const pending = queued.get(key);
+  if (pending) return pending;
+  const write = (lastWrite.get(key) ?? Promise.resolve(true)).then(() => {
+    queued.delete(key);
+    return writeToDisk(key, cache.get(key));
+  });
+  queued.set(key, write);
+  lastWrite.set(key, write);
+  return write;
+}
+
 export const storage = {
   async get<T>(key: string, fallback: T): Promise<T> {
-    try {
-      // Resolving the key first also runs the one-time plaintext migration.
-      const secret = await getKey().catch(() => null);
-      const raw = await AsyncStorage.getItem(PREFIX + key);
-      if (raw == null) return fallback;
-      if (!raw.startsWith(ENVELOPE)) return JSON.parse(raw) as T;
-      if (!secret) return fallback;
-      return JSON.parse(open(secret, raw)) as T;
-    } catch {
-      return fallback;
-    }
+    const value = cache.has(key) ? cache.get(key) : await load(key);
+    return value === MISSING || value === UNREADABLE ? fallback : (value as T);
+  },
+  // Like `get`, but throws when a value is stored and can't be read instead
+  // of returning the fallback. Use before a read-modify-write, so a failed
+  // read can't save "fallback + one change" over the real data.
+  async getStrict<T>(key: string, fallback: T): Promise<T> {
+    const value = cache.has(key) ? cache.get(key) : await load(key);
+    if (value === UNREADABLE) throw new Error("Couldn't read saved data. Try again.");
+    return value === MISSING ? fallback : (value as T);
   },
   async set<T>(key: string, value: T): Promise<void> {
-    try {
-      const sealed = seal(await getKey(), JSON.stringify(value));
-      await AsyncStorage.setItem(PREFIX + key, sealed);
-    } catch {
-      /* ignore */
-    }
+    await enqueue(key, value);
+  },
+  // Like `set`, but throws when the value didn't reach disk, and forgets it so
+  // the next read sees what is really stored. Use before deleting the only
+  // other copy of the data.
+  async setStrict<T>(key: string, value: T): Promise<void> {
+    if (await enqueue(key, value)) return;
+    if (cache.get(key) === value) cache.delete(key);
+    throw new Error("Couldn't save your data. Try again.");
+  },
+  async remove(key: string): Promise<void> {
+    await enqueue(key, MISSING);
   },
 };

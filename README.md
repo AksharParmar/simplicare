@@ -29,7 +29,7 @@ powering the AI features.
 
 | Layer | Choice |
 |---|---|
-| App | Expo (SDK 54) · React Native 0.81 · expo-router (file-based routing) · TypeScript |
+| App | Expo (SDK 58) · React Native 0.88 · expo-router (file-based routing) · TypeScript |
 | State/data | React Context + a Store abstraction (local ↔ cloud), `@tanstack/react-query` |
 | Backend | Appwrite (auth, database, storage, functions) — **NYC / US region** |
 | AI | Anthropic Claude — proxied through Appwrite Functions (no AI key ships in the app) |
@@ -129,6 +129,20 @@ functions/                 — Appwrite Functions (server-side, Node) —
   (`{action:"delete-account"}`) to fit the free plan's 2-function cap.
 - **Data isolation:** the `medications` / `adherence` tables use document-level
   permissions so each account only accesses its own rows.
+- **Personalization lives on each item.** Every entry has a `kind`
+  (`medication` | `supplement`), an optional `asNeeded`, `endDate`, `weekdays`
+  and `followUp`. The user's focus (`src/utils/profile-prefs.ts`: supplements /
+  medications / both) only sets defaults and wording; it never hides or quiets
+  a medication.
+- **Reminders are planned all at once** (`lib/reminder-plan.ts`, pure and
+  tested by `npm test`). Any add, edit or delete calls
+  `rescheduleAllReminders(list)`, which combines supplements due at the same
+  time into one notification, keeps the total under iOS's 64-notification limit
+  (medications first), applies quiet hours (supplements silent, follow-ups
+  skipped, medications unchanged) and the "keep home time" travel setting.
+  Reminders carry **Mark taken / Snooze** buttons, handled in `app/_layout.tsx`.
+- **AI consent:** the assistant and scanner ask once before sending anything
+  (`src/utils/ai-consent.ts`, versioned; revoke in You → AI data sharing).
 
 ---
 
@@ -140,6 +154,10 @@ functions/                 — Appwrite Functions (server-side, Node) —
 - Storage bucket `photos` (profile photos): file security on, bucket-level
   `create("users")`, files owner-only. The `chat` function's
   `PHOTOS_BUCKET_ID` variable lets account deletion remove the photo.
+- `medications` personalization attributes (`kind`, `asNeeded`, `endDate`,
+  `weekdays`, `followUp`, `notify`; `dosage` optional) are added by
+  `scripts/appwrite/personalization-v1.sh`. Run it before shipping any build
+  that sends them: Appwrite rejects unknown attributes.
 - Functions: `chat` (assistant + delete-account) and `scan-label` (vision).
   Both need the `users.read` scope (email-verification check) and the
   `RL_DB_ID` variable (rate limiter — without it they return 503). Optional
@@ -152,7 +170,8 @@ functions/                 — Appwrite Functions (server-side, Node) —
   `simplicaremobile://` scheme as a redirect URL, so that host must be registered
   as a **Web platform** in the Appwrite project. Base URL: `AUTH_LINK_BASE` in
   `lib/auth-context.tsx`.
-- Deploy note: the CLI's `push functions` is interactive; for CI/automation use
+- Deploy note: `appwrite --force push function --function-id chat --activate true`
+  runs non-interactively. Otherwise the CLI's `push functions` is interactive; for CI/automation use
   `appwrite functions create-deployment --code <dir> --activate true`.
   Setting `--scopes` via `functions update` **wipes `execute`** unless you also
   pass `--execute users`.
@@ -189,8 +208,12 @@ npx expo start            # Metro dev server; press i / a for simulators
 - **iOS Simulator:** `npx expo start` → press `i`.
 - **Android:** an emulator is set up locally (`Pixel_API_34`). Start Metro, then
   `npx expo run:android` for a dev build with hot reload.
-- react-native-appwrite is a native module, so the app needs a **dev build**
-  (not Expo Go) to run auth/data features.
+- **On a phone:** `npx expo start --go`, then open it in Expo Go. Switching the
+  app icon is the one native module Expo Go lacks, so that needs a dev build.
+
+Before you commit: `npx tsc --noEmit`, `npm test` and `npx expo lint`.
+[`CLAUDE.md`](CLAUDE.md) has the working notes for coding agents, and
+[`evals/agent/`](evals/agent/README.md) tests how well they work.
 
 ## Building for the stores
 

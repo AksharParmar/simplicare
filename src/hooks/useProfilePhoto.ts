@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { useAuth } from "../../lib/auth-context";
 import { loadProfilePhoto, setProfilePhoto } from "../../lib/photo-service";
 
@@ -6,44 +6,44 @@ import { loadProfilePhoto, setProfilePhoto } from "../../lib/photo-service";
 // change on one shows up on the others straight away instead of on next focus.
 type Shared = { userId: string | null; uri: string | null };
 let shared: Shared = { userId: null, uri: null };
-const listeners = new Set<(s: Shared) => void>();
+const listeners = new Set<() => void>();
+// Bumped by every load and every finished save. A load publishes only if it is
+// still the newest, so a slow one can't bring back a replaced photo or the
+// previous account's.
+let version = 0;
+// The account that loaded last. A save that finishes after an account switch
+// must not touch the new account's photo.
+let activeId: string | null = null;
 
 function publish(next: Shared) {
+  if (next.userId === shared.userId && next.uri === shared.uri) return;
   shared = next;
-  listeners.forEach((l) => l(next));
+  listeners.forEach((l) => l());
 }
+
+function subscribe(onChange: () => void) {
+  listeners.add(onChange);
+  return () => {
+    listeners.delete(onChange);
+  };
+}
+
+const current = () => shared;
 
 export function useProfilePhoto() {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const [uri, setUri] = useState<string | null>(
-    shared.userId === userId ? shared.uri : null
-  );
-  const [loading, setLoading] = useState(true);
+  const latest = useSyncExternalStore(subscribe, current, current);
+  // Someone else's photo (or none loaded yet) reads as no photo.
+  const loaded = userId !== null && latest.userId === userId;
   const [saving, setSaving] = useState(false);
 
-  useEffect(() => {
-    const onChange = (s: Shared) => {
-      if (s.userId === userId) setUri(s.uri);
-    };
-    listeners.add(onChange);
-    return () => {
-      listeners.delete(onChange);
-    };
-  }, [userId]);
-
   const refresh = useCallback(async () => {
-    if (!user) {
-      setUri(null);
-      setLoading(false);
-      return;
-    }
-    setLoading(true);
-    try {
-      publish({ userId: user.id, uri: await loadProfilePhoto(user) });
-    } finally {
-      setLoading(false);
-    }
+    if (!user) return;
+    activeId = user.id;
+    const mine = ++version;
+    const uri = await loadProfilePhoto(user);
+    if (mine === version) publish({ userId: user.id, uri });
   }, [user]);
 
   useEffect(() => {
@@ -55,7 +55,10 @@ export function useProfilePhoto() {
       if (!user) return;
       setSaving(true);
       try {
-        publish({ userId: user.id, uri: await setProfilePhoto(user, next) });
+        const uri = await setProfilePhoto(user, next);
+        if (activeId !== user.id) return;
+        version++;
+        publish({ userId: user.id, uri });
       } finally {
         setSaving(false);
       }
@@ -63,5 +66,11 @@ export function useProfilePhoto() {
     [user]
   );
 
-  return { uri, loading, saving, save, refresh };
+  return {
+    uri: loaded ? latest.uri : null,
+    loading: userId !== null && !loaded,
+    saving,
+    save,
+    refresh,
+  };
 }

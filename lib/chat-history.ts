@@ -50,7 +50,8 @@ export function daysUntilExpiry(session: ChatSession, now = Date.now()): number 
 export async function loadSessions(userId: string): Promise<ChatSession[]> {
   const now = Date.now();
   const raw = await storage.get<ChatSession[]>(sessionsKey(userId), []);
-  let sessions = Array.isArray(raw) ? raw : [];
+  // Copied: storage hands back its cached array, which must not be mutated.
+  const sessions = Array.isArray(raw) ? [...raw] : [];
 
   const legacy = await storage.get<StoredMessage[]>(legacyKey(userId), []);
   if (Array.isArray(legacy) && legacy.length > 0) {

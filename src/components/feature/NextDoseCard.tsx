@@ -16,6 +16,8 @@ type Props = {
   time: string;
   // The dose's time today has already passed; shown as a quiet "overdue" note.
   overdue?: boolean;
+  // Supplements: a passed time reads as "earlier today" in grey, never red.
+  gentle?: boolean;
   // Other doses today that are past due and untaken.
   moreOverdue?: number;
   // Tapping the card body opens the medication.
@@ -28,15 +30,17 @@ type Props = {
 // same finger. Taps landing this soon after mount are the tail of the last one.
 const ARM_DELAY_MS = 500;
 
-export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpen, onTake }: Props) {
+export function NextDoseCard({ name, dose, time, overdue, gentle, moreOverdue = 0, onOpen, onTake }: Props) {
   const press = usePressScale(pressScale.card);
   const armedAt = useRef(Number.POSITIVE_INFINITY);
   useEffect(() => {
     armedAt.current = Date.now() + ARM_DELAY_MS;
   }, []);
   // Softened danger tone: enough to notice, not an alarm.
-  const timeColor = overdue ? color.danger : color.accent;
+  const lateColor = gentle ? color.gray : color.danger;
+  const timeColor = overdue ? lateColor : gentle ? color.honey : color.accent;
   const lateNote = moreOverdue > 0 ? `${moreOverdue} more overdue` : null;
+  const label = gentle ? "Up next" : "Next dose";
   return (
     <Animated.View style={press.style}>
       <GlassCard variant="glassLight" style={{ padding: 20, gap: 16 }}>
@@ -48,18 +52,18 @@ export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpe
           onPressOut={press.onPressOut}
           disabled={!onOpen}
           accessibilityRole="button"
-          accessibilityLabel={`Next dose: ${name}, ${dose}, at ${time}${overdue ? ", overdue" : ""}${
-            lateNote ? `. ${lateNote}` : ""
-          }`}
-          accessibilityHint={onOpen ? "Opens medication details" : undefined}
+          accessibilityLabel={`${label}: ${name}${gentle ? ", supplement" : ""}${dose ? `, ${dose}` : ""}, at ${time}${
+            overdue ? (gentle ? ", earlier today" : ", overdue") : ""
+          }${lateNote ? `. ${lateNote}` : ""}`}
+          accessibilityHint={onOpen ? "Opens details" : undefined}
         >
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.gray }}>Next dose</Text>
+            <Text style={{ fontFamily: font.medium, fontSize: 13, color: color.gray }}>{label}</Text>
             <View style={{ flex: 1 }} />
             <Icon name="Clock" size={14} color={timeColor} strokeWidth={1.75} />
             <Text style={{ fontFamily: font.medium, fontSize: 15, color: timeColor, fontVariant: ["tabular-nums"] }}>
               {time}
-              {overdue ? " · overdue" : ""}
+              {overdue ? (gentle ? " · earlier today" : " · overdue") : ""}
             </Text>
           </View>
           <Text
@@ -76,9 +80,11 @@ export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpe
           >
             {name}
           </Text>
-          <Text style={{ fontFamily: font.regular, fontSize: 15, color: color.textSecondary, marginTop: 4 }}>
-            {dose}
-          </Text>
+          {dose ? (
+            <Text style={{ fontFamily: font.regular, fontSize: 15, color: color.textSecondary, marginTop: 4 }}>
+              {dose}
+            </Text>
+          ) : null}
           {lateNote ? (
             <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.danger, marginTop: 8 }}>
               {lateNote}
@@ -96,7 +102,7 @@ export function NextDoseCard({ name, dose, time, overdue, moreOverdue = 0, onOpe
             }}
             leftIcon={<Icon name="Check" size={18} color={color.onAccent} strokeWidth={2.4} />}
           >
-            Mark taken
+            {gentle ? "Mark done" : "Mark taken"}
           </Button>
         ) : null}
       </GlassCard>

@@ -13,6 +13,9 @@
       "bundleIdentifier": "com.aksharp21.simplicare-mobile",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
+      },
+      "entitlements": {
+        "com.apple.developer.usernotifications.time-sensitive": true
       }
     },
     "android": {

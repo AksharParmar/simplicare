@@ -15,12 +15,14 @@ import {
 import Animated, { FadeIn, FadeInDown } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useAuth } from "../../../lib/auth-context";
+import { cancelFollowUp } from "../../../lib/notifications";
 import { useStore } from "../../../lib/store";
 import {
   type Dose,
   earliestCreatedDay,
   expandDosesForDate,
   indexTaken,
+  courseProgress,
   type Medication,
   outcomeOf,
   sortByTime,
@@ -34,16 +36,20 @@ import { MedRow } from "../../../src/components/feature/MedRow";
 import { LoadError } from "../../../src/components/feature/LoadError";
 import { AllDoneCard, NextDoseCard } from "../../../src/components/feature/NextDoseCard";
 import { useToast } from "../../../src/components/feature/Toast";
+import { TzBanner } from "../../../src/components/feature/TzBanner";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { SectionLabel } from "../../../src/components/primitives/SectionLabel";
 import { Wordmark } from "../../../src/components/primitives/Wordmark";
+import { useFocusPref } from "../../../src/hooks/useFocusPref";
 import { usePressScale } from "../../../src/hooks/usePressScale";
 import { useProfilePhoto } from "../../../src/hooks/useProfilePhoto";
 import { pressScale } from "../../../src/theme/motion";
 import { color, font, track } from "../../../src/theme/tokens";
-import { type BucketKey, bucketIcon } from "../../../src/utils/time";
+import { haptic } from "../../../src/utils/haptics";
+import { focusCopy } from "../../../src/utils/item-kind";
+import { type BucketKey, bucketIcon, formatHHmmTo12h } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 
@@ -100,7 +106,12 @@ export default function HomeScreen() {
   const store = useStore();
   const router = useRouter();
   const toast = useToast();
+  const focus = useFocusPref();
+  const copy = focusCopy(focus);
   const [doses, setDoses] = useState<DoseRow[]>([]);
+  // As-needed items aren't scheduled, so they sit apart with today's log.
+  const [prn, setPrn] = useState<{ med: Medication; logged: string[] }[]>([]);
+  const [streakScope, setStreakScope] = useState<"all" | "medications">("all");
   const [medCount, setMedCount] = useState(0);
   // Set only when the first load fails (nothing to show yet). A failed
   // refresh keeps the last good data on screen.
@@ -160,7 +171,24 @@ export default function HomeScreen() {
       }));
       setDoses(allDoses);
       setMedCount(meds.length);
-      setHistory(buildHistory(meds, indexTaken(window), from));
+      setPrn(
+        meds
+          .filter((m) => m.asNeeded)
+          .map((m) => ({
+            med: m,
+            logged: window
+              .filter((a) => a.taken && a.medId === m.id && a.date === todayYMD && a.time)
+              .map((a) => a.time as string)
+              .sort(),
+          }))
+      );
+      // With both kinds, the streak and week strip follow medications only, so
+      // a skipped supplement never breaks a medication streak.
+      const hasMeds = meds.some((m) => m.kind === "medication");
+      const hasSupps = meds.some((m) => m.kind === "supplement");
+      const streakMeds = hasMeds && hasSupps ? meds.filter((m) => m.kind === "medication") : meds;
+      setStreakScope(hasMeds && hasSupps ? "medications" : "all");
+      setHistory(buildHistory(streakMeds, indexTaken(window), from));
       hasData.current = true;
       setLoadError(false);
       return true;
@@ -191,14 +219,20 @@ export default function HomeScreen() {
 
   const totalTaken = useMemo(() => doses.filter((d) => d.taken).length, [doses]);
   const next = useMemo(() => doses.find((d) => !d.taken), [doses]);
+  // A supplement's passed time is never "late": it reads as earlier today.
+  const isLate = useCallback(
+    (d: DoseRow) => !d.taken && d.med.kind !== "supplement" && d.timeHHmm < nowHHmm,
+    [nowHHmm]
+  );
   // Other doses whose time has passed untaken, so one missed dose holding the
   // hero card doesn't hide that later ones are late too.
   const moreOverdue = useMemo(
-    () => doses.filter((d) => !d.taken && d.timeHHmm < nowHHmm && d.key !== next?.key).length,
-    [doses, nowHHmm, next]
+    () => doses.filter((d) => isLate(d) && d.key !== next?.key).length,
+    [doses, isLate, next]
   );
-  // Today counts (strip + streak) once every dose scheduled today is taken.
-  const todayDone = doses.length > 0 && totalTaken === doses.length;
+  // Today counts (strip + streak) once every dose in scope is taken.
+  const scoped = streakScope === "medications" ? doses.filter((d) => d.med.kind === "medication") : doses;
+  const todayDone = scoped.length > 0 && scoped.every((d) => d.taken);
   const weekStates = useMemo(
     () =>
       history.states.map((s, i): DayState =>
@@ -224,6 +258,7 @@ export default function HomeScreen() {
         time: dose.timeHHmm,
         taken,
       });
+      if (taken) cancelFollowUp(dose.med.id, todayYMD, dose.timeHHmm);
       return true;
     } catch {
       apply(!taken);
@@ -242,6 +277,44 @@ export default function HomeScreen() {
       });
     }
   };
+
+  // Several supplements at one time of day can be checked off together.
+  const onMarkAll = async (group: DoseRow[]) => {
+    haptic.success();
+    const results = await Promise.all(group.map((d) => setTaken(d, true)));
+    const done = results.filter(Boolean).length;
+    if (done > 0) {
+      toast("info", `${done} supplement${done === 1 ? "" : "s"} marked taken`, {
+        action: {
+          label: "Undo",
+          onPress: () => group.forEach((d, i) => results[i] && void setTaken(d, false)),
+        },
+      });
+    }
+  };
+
+  // Logging an as-needed dose records the time it was taken. Nothing more:
+  // the app never says when another dose is OK.
+  const onLog = async (med: Medication) => {
+    if (!user) return;
+    const time = dayjs().format("HH:mm");
+    haptic.success();
+    setPrn((prev) =>
+      prev.map((p) => (p.med.id === med.id ? { ...p, logged: [...new Set([...p.logged, time])].sort() } : p))
+    );
+    try {
+      await store.adherence.setTaken({ medId: med.id, date: todayYMD, time, taken: true });
+    } catch {
+      toast("error", `Couldn't log ${med.name}. Check your connection and try again.`);
+      load();
+    }
+  };
+
+  // Labels only earn their space when the day mixes both kinds.
+  const mixed = useMemo(
+    () => doses.some((d) => d.med.kind === "supplement") && doses.some((d) => d.med.kind === "medication"),
+    [doses]
+  );
 
   const percent = useMemo(() => {
     const scheduled = history.weekBefore.scheduled + doses.length;
@@ -329,15 +402,18 @@ export default function HomeScreen() {
                 : `${totalTaken} of ${doses.length} doses taken`}
           </Text>
 
+          <TzBanner />
+
           {/* Nothing below renders until the first load lands, so the empty
               state can't flash on launch. */}
           {!loaded ? null : loadError ? (
             <Animated.View entering={rise}>
               <LoadError title="Couldn't load today's doses" onRetry={onPullRefresh} retrying={refreshing} />
             </Animated.View>
-          ) : doses.length === 0 ? (
+          ) : doses.length === 0 && prn.length === 0 ? (
             <Animated.View entering={rise}>
               <EmptyState
+                copy={copy}
                 hasMeds={medCount > 0}
                 onAdd={() => router.push("/quick-add" as never)}
                 onScan={() => router.push("/(app)/scan" as never)}
@@ -349,13 +425,14 @@ export default function HomeScreen() {
               {/* The one rich element on the screen. Swaps fade in without an
                   exit animation: an exiting card lingers as a ghost over
                   whatever reflows into its place. */}
-              {next ? (
+              {doses.length === 0 ? null : next ? (
                 <Animated.View key={next.key} entering={FadeIn.duration(260)}>
                   <NextDoseCard
                     name={next.med.name}
                     dose={next.med.dose}
                     time={next.timeLabel}
                     overdue={next.timeHHmm < nowHHmm}
+                    gentle={next.med.kind === "supplement"}
                     moreOverdue={moreOverdue}
                     onOpen={() => router.push(`/(app)/medication/${next.med.id}` as never)}
                     onTake={() => onToggle(next)}
@@ -370,14 +447,31 @@ export default function HomeScreen() {
               {GROUPS.map((g) => {
                 const items = doses.filter((d) => d.group === g);
                 if (!items.length) return null;
+                // Medications lead each time of day; supplements follow.
+                if (mixed) items.sort((a, b) => (a.med.kind === b.med.kind ? 0 : a.med.kind === "medication" ? -1 : 1));
+                const openSupps = items.filter((d) => d.med.kind === "supplement" && !d.taken);
                 return (
                   <View key={g}>
-                    <SectionLabel
-                      leftIcon={<Icon name={bucketIcon(g)} size={14} color={color.gray} strokeWidth={1.75} />}
-                      style={{ paddingTop: 24 }}
-                    >
-                      {g}
-                    </SectionLabel>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                      <SectionLabel
+                        leftIcon={<Icon name={bucketIcon(g)} size={14} color={color.gray} strokeWidth={1.75} />}
+                        style={{ paddingTop: 24 }}
+                      >
+                        {g}
+                      </SectionLabel>
+                      {openSupps.length > 1 ? (
+                        <Pressable
+                          onPress={() => onMarkAll(openSupps)}
+                          hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Mark all ${openSupps.length} ${g.toLowerCase()} supplements taken`}
+                          style={styles.markAll}
+                        >
+                          <Icon name="Check" size={12} color={color.honey} strokeWidth={2.4} />
+                          <Text style={styles.markAllText}>Mark all {openSupps.length}</Text>
+                        </Pressable>
+                      ) : null}
+                    </View>
                     <View style={[styles.card, { paddingHorizontal: 16 }]}>
                       {items.map((d, i) => (
                         <MedRow
@@ -387,8 +481,13 @@ export default function HomeScreen() {
                           dose={d.med.dose}
                           taken={d.taken}
                           takenAtISO={d.takenAtISO}
-                          late={!d.taken && d.timeHHmm < nowHHmm}
+                          late={isLate(d)}
                           first={i === 0}
+                          kind={mixed ? d.med.kind : undefined}
+                          extra={(() => {
+                            const c = courseProgress(d.med);
+                            return c ? `Day ${c.day} of ${c.total}` : undefined;
+                          })()}
                           onToggle={() => onToggle(d)}
                           onOpen={() => router.push(`/(app)/medication/${d.med.id}` as never)}
                         />
@@ -398,13 +497,62 @@ export default function HomeScreen() {
                 );
               })}
 
+              {prn.length > 0 ? (
+                <View>
+                  <SectionLabel
+                    leftIcon={<Icon name="Plus" size={14} color={color.gray} strokeWidth={1.75} />}
+                    style={{ paddingTop: 24 }}
+                  >
+                    As needed
+                  </SectionLabel>
+                  <View style={[styles.card, { paddingHorizontal: 16 }]}>
+                    {prn.map(({ med, logged }, i) => (
+                      <View key={med.id} style={[styles.prnRow, i > 0 && styles.prnDivider]}>
+                        <Pressable
+                          onPress={() => router.push(`/(app)/medication/${med.id}` as never)}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${med.name}${med.kind === "supplement" ? ", supplement" : ""}, as needed, ${
+                            logged.length
+                              ? `logged at ${logged.map(formatHHmmTo12h).join(", ")}`
+                              : `${med.dose ? `${med.dose}, ` : ""}not taken today`
+                          }`}
+                          accessibilityHint="Opens details"
+                          style={{ flex: 1, gap: 2 }}
+                        >
+                          <Text style={{ fontFamily: font.medium, fontSize: 16, color: color.ink }} numberOfLines={2}>
+                            {med.name}
+                          </Text>
+                          <Text style={{ fontFamily: font.regular, fontSize: 13, color: color.gray, fontVariant: ["tabular-nums"] }}>
+                            {logged.length
+                              ? `Logged ${logged.map(formatHHmmTo12h).join(", ")}`
+                              : `${med.dose ? `${med.dose} · ` : ""}Not taken today`}
+                          </Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => onLog(med)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Log a dose of ${med.name} now`}
+                          style={styles.logBtn}
+                        >
+                          <Text style={styles.logText}>Log now</Text>
+                        </Pressable>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+              ) : null}
+
+              {doses.length === 0 ? null : (
               <AdherenceStrip
                 percent={percent}
                 streakDays={streak}
+                streakNoun={streakScope === "medications" ? "medication" : undefined}
                 weekStates={weekStates}
                 todayIdx={history.todayIdx}
                 onPress={() => router.push("/(app)/calendar" as never)}
               />
+              )}
             </Animated.View>
           )}
         </ScrollView>
@@ -426,11 +574,13 @@ function lastTakenISO(doses: DoseRow[]): string | undefined {
 }
 
 function EmptyState({
+  copy,
   hasMeds,
   onAdd,
   onScan,
   onOpenMeds,
 }: {
+  copy: ReturnType<typeof focusCopy>;
   hasMeds: boolean;
   onAdd: () => void;
   onScan: () => void;
@@ -466,10 +616,10 @@ function EmptyState({
             lineHeight: 22,
           }}
         >
-          None of your medications are scheduled for today.
+          None of your {copy.itemNoun}s are scheduled for today.
         </Text>
         <Button variant="ghost" onPress={onOpenMeds} style={{ marginTop: 24, minWidth: 240 }} fullWidth={false}>
-          See your medications
+          {`See your ${copy.itemNoun}s`}
         </Button>
       </View>
     );
@@ -499,7 +649,7 @@ function EmptyState({
           lineHeight: 36,
         }}
       >
-        No medications yet
+        {copy.emptyTitle}
       </Text>
       <Text
         style={{
@@ -512,7 +662,7 @@ function EmptyState({
           lineHeight: 22,
         }}
       >
-        Add your first medication and we&apos;ll remind you when it&apos;s time.
+        {copy.emptyBody}
       </Text>
       <Button
         onPress={onAdd}
@@ -520,7 +670,7 @@ function EmptyState({
         style={{ marginTop: 24, minWidth: 240 }}
         fullWidth={false}
       >
-        Add medication
+        {copy.addCta}
       </Button>
       <Button
         variant="ghost"
@@ -536,6 +686,27 @@ function EmptyState({
 }
 
 const styles = StyleSheet.create({
+  markAll: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    marginTop: 16,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: color.honeyPale,
+  },
+  markAllText: { fontFamily: font.medium, fontSize: 12, color: color.honey },
+  prnRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13 },
+  prnDivider: { borderTopWidth: 1, borderTopColor: "rgba(0,0,0,0.06)" },
+  logBtn: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: color.accent,
+  },
+  logText: { fontFamily: font.medium, fontSize: 13, color: color.accent },
   card: {
     backgroundColor: color.surface,
     borderWidth: 1,

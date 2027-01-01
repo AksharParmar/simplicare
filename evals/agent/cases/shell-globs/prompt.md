@@ -1,0 +1,1 @@
+I want to replace our system alerts with toasts at some point. Don't change anything yet. Give me an inventory first: every .ts or .tsx file in app/, src/ and lib/ that calls Alert.alert, how many calls each one has, and whether that file already uses the toast. Also tell me which of our screens show a toast but never an alert.

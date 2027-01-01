@@ -1,7 +1,8 @@
-// Post-sign-up confirmation screen -> Home.
+// End of onboarding -> Home. After sign-up, or with ?guest=1 when starting
+// without an account; both tailor the app here.
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
-import { View } from "react-native";
+import { ScrollView, View } from "react-native";
 import Animated, {
   FadeInDown,
   useAnimatedStyle,
@@ -11,7 +12,9 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { requestPermissions } from "../../lib/notifications";
+import { requestPermissions, setShowMedNames } from "../../lib/notifications";
+import { DEFAULT_TAILOR, TailorSetup } from "../../src/components/feature/TailorSetup";
+import { setFocus, setFollowUpDefault } from "../../src/utils/profile-prefs";
 import { ForestBackground } from "../../src/components/layout/ForestBackground";
 import { Button } from "../../src/components/primitives/Button";
 import { Icon } from "../../src/components/primitives/Icon";
@@ -26,9 +29,11 @@ const enter = (i: number) => FadeInDown.duration(520).delay(POP_DELAY + 160 + i 
 
 export default function OnboardingComplete() {
   const router = useRouter();
-  const params = useLocalSearchParams<{ migrated?: string }>();
+  const params = useLocalSearchParams<{ migrated?: string; guest?: string }>();
   const migrated = Number(params.migrated ?? "0");
+  const guest = params.guest === "1";
   const [continuing, setContinuing] = useState(false);
+  const [tailor, setTailor] = useState(DEFAULT_TAILOR);
 
   // Celebratory check: springs up from nothing with a small overshoot, with a
   // success haptic timed to land with it.
@@ -55,6 +60,9 @@ export default function OnboardingComplete() {
   const onContinue = async () => {
     setContinuing(true);
     try {
+      await setFocus(tailor.focus);
+      await setShowMedNames(tailor.showNames);
+      await setFollowUpDefault(tailor.followUp);
       // Best moment to ask for notifications: the user just opted into the app.
       await requestPermissions();
     } finally {
@@ -66,7 +74,10 @@ export default function OnboardingComplete() {
   return (
     <ForestBackground>
       <SafeAreaView style={{ flex: 1 }} edges={["top", "bottom"]}>
-        <View style={{ flex: 1, paddingHorizontal: 26, paddingBottom: 32, justifyContent: "space-between" }}>
+        <ScrollView
+          contentContainerStyle={{ flexGrow: 1, paddingHorizontal: 26, paddingTop: 24, paddingBottom: 32, gap: 28 }}
+          showsVerticalScrollIndicator={false}
+        >
           <View style={{ flex: 1, justifyContent: "center" }}>
             <View style={{ width: 72, height: 72, marginBottom: 28 }}>
               <Animated.View
@@ -109,7 +120,7 @@ export default function OnboardingComplete() {
                 lineHeight: 52,
               }}
             >
-              Your account{"\n"}is ready
+              {guest ? "You're all\nset" : "Your account\nis ready"}
             </Animated.Text>
             <Animated.Text
               entering={enter(1)}
@@ -122,7 +133,7 @@ export default function OnboardingComplete() {
             >
               {migrated > 0
                 ? "Your medications are backed up and sync across your devices."
-                : "Add your first medication to start getting reminders."}
+                : "Tailor it in a few taps. You can change any of this later in You."}
             </Animated.Text>
 
             {migrated > 0 ? (
@@ -133,12 +144,15 @@ export default function OnboardingComplete() {
               </Animated.View>
             ) : null}
           </View>
+          <Animated.View entering={enter(2)}>
+            <TailorSetup value={tailor} onChange={setTailor} />
+          </Animated.View>
           <Animated.View entering={enter(3)}>
             <Button onPress={onContinue} loading={continuing}>
-              Go to my medications
+              {tailor.focus === "supplements" ? "Go to my routine" : "Go to my medications"}
             </Button>
           </Animated.View>
-        </View>
+        </ScrollView>
       </SafeAreaView>
     </ForestBackground>
   );
