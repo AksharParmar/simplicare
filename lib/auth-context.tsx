@@ -11,7 +11,7 @@ import { clearChatHistory } from "./chat-history";
 import { countLocalMeds, migrateLocalToCloud, type MigrationResult } from "./migration";
 import { cancelAllReminders } from "./notifications";
 import { clearLocalProfilePhoto } from "./photo-service";
-import { startSession } from "./start-session";
+import { withSession } from "./start-session";
 import { storage } from "../src/utils/storage";
 
 export type AppUser =
@@ -178,18 +178,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const p = password;
       const n = (name ?? "").trim();
       await account.create(ID.unique(), e, p, n || undefined);
-      await startSession(() => account.createEmailPasswordSession(e, p));
-      const me = await account.get();
+      return await withSession(
+        () => account.createEmailPasswordSession(e, p),
+        async () => {
+          const me = await account.get();
 
-      // If the user was in local mode before signing up, move their data over
-      // before flipping the mode flag. Failures here don't block sign-up.
-      // Reminders for the migrated meds are rescheduled by ReminderSync once
-      // the user is set.
-      const migration = await moveGuestMeds(me.$id);
+          // If the user was in local mode before signing up, move their data
+          // over before flipping the mode flag. Failures here don't block
+          // sign-up. Reminders for the migrated meds are rescheduled by
+          // ReminderSync once the user is set.
+          const migration = await moveGuestMeds(me.$id);
 
-      await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
-      setUser(cloudUser(me));
-      return { error: null, migration };
+          await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+          setUser(cloudUser(me));
+          return { error: null, migration };
+        }
+      );
     } catch (err) {
       return { error: authErrorMessage(err, "sign-up") };
     }
@@ -198,19 +202,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signIn: AuthContextType["signIn"] = async (email, password) => {
     try {
       const e = email.trim().toLowerCase();
-      try {
-        await startSession(() => account.createEmailPasswordSession(e, password));
-      } catch (err) {
-        // Older builds trimmed passwords at sign-up, so an account created
-        // with surrounding spaces stored the trimmed form. Retry with it.
-        if (password === password.trim()) throw err;
-        await startSession(() => account.createEmailPasswordSession(e, password.trim()));
-      }
-      const me = await account.get();
-      await offerToMoveGuestMeds(me.$id);
-      await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
-      setUser(cloudUser(me));
-      return null;
+      return await withSession(
+        async () => {
+          try {
+            await account.createEmailPasswordSession(e, password);
+          } catch (err) {
+            // Older builds trimmed passwords at sign-up, so an account created
+            // with surrounding spaces stored the trimmed form. Retry with it.
+            if (password === password.trim()) throw err;
+            await account.createEmailPasswordSession(e, password.trim());
+          }
+        },
+        async () => {
+          const me = await account.get();
+          await offerToMoveGuestMeds(me.$id);
+          await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+          setUser(cloudUser(me));
+          return null;
+        }
+      );
     } catch (err) {
       return authErrorMessage(err, "sign-in");
     }
@@ -241,21 +251,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { error: "Sign-in didn't complete. Please try again." };
       }
 
-      await startSession(() => account.createSession(userId, secret));
-      const me = await account.get();
-      const isNewAccount = Date.now() - new Date(me.registration).getTime() < NEW_ACCOUNT_WINDOW_MS;
+      return await withSession(
+        () => account.createSession(userId, secret),
+        async () => {
+          const me = await account.get();
+          const isNewAccount = Date.now() - new Date(me.registration).getTime() < NEW_ACCOUNT_WINDOW_MS;
 
-      // Same hand-off as email sign-up: a guest upgrading brings their data.
-      let migration: MigrationResult | null = null;
-      if (isNewAccount) {
-        migration = await moveGuestMeds(me.$id);
-      } else {
-        await offerToMoveGuestMeds(me.$id);
-      }
+          // Same hand-off as email sign-up: a guest upgrading brings their data.
+          let migration: MigrationResult | null = null;
+          if (isNewAccount) {
+            migration = await moveGuestMeds(me.$id);
+          } else {
+            await offerToMoveGuestMeds(me.$id);
+          }
 
-      await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
-      setUser(cloudUser(me));
-      return { error: null, isNewAccount, migration };
+          await storage.set<AuthMode>(KEY_AUTH_MODE, "cloud");
+          setUser(cloudUser(me));
+          return { error: null, isNewAccount, migration };
+        }
+      );
     } catch (err) {
       return { error: authErrorMessage(err, "sign-in") };
     }

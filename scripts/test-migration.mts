@@ -161,9 +161,10 @@ process.env.EXPO_PUBLIC_APPWRITE_ADHERENCE_COLLECTION_ID = DOSE;
 const reopenApp = async () => (await import(`../lib/migration.ts?${++ids}`)) as typeof import("../lib/migration.ts");
 let { countLocalMeds, migrateLocalToCloud } = await reopenApp();
 const { account } = await import("../lib/appwrite.ts");
-const { startSession } = await import("../lib/start-session.ts");
+const { withSession } = await import("../lib/start-session.ts");
 const { clearLocalAdherence, createLocalStore } = await import("../lib/store/local.ts");
 const { storage } = await import("../src/utils/storage.ts");
+const { default: disk } = await import("@react-native-async-storage/async-storage");
 const phone = createLocalStore();
 
 // What the person recorded: med name -> dose -> "taken at", or null if not taken.
@@ -438,13 +439,46 @@ await test("a move that fails doesn't stop the next one", async () => {
   await assertAllMoved();
 });
 
+await test("meds the phone couldn't remove aren't added a second time", async () => {
+  await guest({ A: 3 });
+  const { setItem } = disk;
+  disk.setItem = async (key, value) => {
+    if (key.endsWith("meds:local")) throw new Error("disk full");
+    await setItem(key, value);
+  };
+  await assert.rejects(migrateLocalToCloud(USER), /Couldn't save/);
+  disk.setItem = setItem;
+  assert.equal(await countLocalMeds(), 1);
+  assert.equal((await migrateLocalToCloud(USER))!.partial, false);
+  await assertAllMoved();
+});
+
+const signIn = (user: string, password = "right", open = async () => {}) =>
+  withSession(() => account.createEmailPasswordSession(user, password), open);
+
 await test("the app closing during a sign-in doesn't block the next one", async () => {
-  const signIn = (user: string, password = "right") => startSession(() => account.createEmailPasswordSession(user, password));
   await signIn("one");
   await signIn("two");
   assert.equal(server.session, "two");
   await account.deleteSession("current");
   await assert.rejects(signIn("one", "wrong"), /Wrong password/);
+});
+
+await test("a second sign-in can't end the session of one that isn't done", async () => {
+  let finish!: () => void;
+  const first = signIn("one", "right", () => new Promise((resolve) => (finish = resolve)));
+  for (const password of ["right", "wrong"]) {
+    await assert.rejects(signIn("two", password), { type: "user_session_already_exists" });
+  }
+  assert.equal(server.session, "one");
+  finish();
+  await first;
+  const offline = async () => {
+    throw new Error("offline");
+  };
+  await assert.rejects(signIn("two", "right", offline), /offline/);
+  await signIn("one");
+  assert.equal(server.session, "one");
 });
 
 await test("nothing is sent when the phone can't save the new ids", async () => {

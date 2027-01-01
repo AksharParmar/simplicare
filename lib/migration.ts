@@ -153,7 +153,9 @@ async function moveEverything(cloudUserId: string): Promise<MigrationResult | nu
   // Keep the guest name while anything is still stored locally, so the
   // leftover meds still belong to the same guest profile.
   if (!partial) {
-    await storage.set(LOCAL_MEDS_KEY, []);
+    // Strict: if this fails, the meds are back after a restart, and only their
+    // saved ids stop the next move from adding them a second time.
+    await storage.setStrict(LOCAL_MEDS_KEY, []);
     await clearLocalAdherence();
     await storage.set(CLOUD_IDS_KEY, {});
     await storage.set(LOCAL_USER_NAME_KEY, "");
