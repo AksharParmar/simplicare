@@ -66,6 +66,9 @@ export function authErrorMessage(err: unknown, action: AuthAction): string {
     case "user_already_exists":
     case "user_email_already_exists":
       return "An account with this email already exists. Try signing in instead.";
+    case "user_session_already_exists":
+      // Only when an earlier sign-in isn't done yet; see withSession.
+      return "Still signing you in. Please wait a moment.";
     case "user_blocked":
       return "This account has been disabled. Contact support for help.";
     case "user_not_found":

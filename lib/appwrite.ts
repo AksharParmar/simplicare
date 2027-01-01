@@ -138,53 +138,58 @@ export type MedicationDoc = Models.Document & {
   followUp?: boolean | null;
 };
 
+export type NewMed = {
+  userId: string;
+  name: string;
+  dosage: string;
+  frequency: string;
+  timeOfDayISO: string;
+  timeHHmm: string;
+  times?: string[];
+  note?: string;
+  notify?: boolean;
+  kind?: "medication" | "supplement";
+  asNeeded?: boolean;
+  endDate?: string;
+  weekdays?: number[];
+  followUp?: boolean;
+  // Only set when migrating an existing med, so interval meds keep their
+  // original cycle anchor. New meds use the current time.
+  createdAt?: string;
+};
+
+function medData(input: NewMed) {
+  const payload: Omit<MedicationDoc, keyof Models.Document> = {
+    userId: input.userId,
+    name: input.name,
+    dosage: input.dosage,
+    frequency: input.frequency,
+    timeOfDayISO: input.timeOfDayISO,
+    timeHHmm: input.timeHHmm,
+    createdAt: input.createdAt ?? new Date().toISOString(),
+  };
+  if (input.times !== undefined) payload.times = input.times;
+  if (input.note !== undefined) payload.note = input.note;
+  if (input.notify !== undefined) payload.notify = input.notify;
+  if (input.kind !== undefined) payload.kind = input.kind;
+  if (input.asNeeded !== undefined) payload.asNeeded = input.asNeeded;
+  if (input.endDate) payload.endDate = input.endDate;
+  if (input.weekdays?.length) payload.weekdays = input.weekdays;
+  if (input.followUp !== undefined) payload.followUp = input.followUp;
+  return payload;
+}
+
 export const medsApi = {
-  async create(input: {
-    userId: string;
-    name: string;
-    dosage: string;
-    frequency: string;
-    timeOfDayISO: string;
-    timeHHmm: string;
-    times?: string[];
-    note?: string;
-    notify?: boolean;
-    kind?: "medication" | "supplement";
-    asNeeded?: boolean;
-    endDate?: string;
-    weekdays?: number[];
-    followUp?: boolean;
-    // Only set when migrating an existing med, so interval meds keep their
-    // original cycle anchor. New meds use the current time.
-    createdAt?: string;
-  }): Promise<MedicationDoc> {
+  async create(input: NewMed): Promise<MedicationDoc> {
     assertAppwriteReady();
     if (!config.db || !config.col.meds) {
       throw new Error("Missing meds collection. Set EXPO_PUBLIC_APPWRITE_DB_ID and EXPO_PUBLIC_APPWRITE_MEDS_COLLECTION_ID.");
     }
-    const payload: Omit<MedicationDoc, keyof Models.Document> = {
-      userId: input.userId,
-      name: input.name,
-      dosage: input.dosage,
-      frequency: input.frequency,
-      timeOfDayISO: input.timeOfDayISO,
-      timeHHmm: input.timeHHmm,
-      createdAt: input.createdAt ?? new Date().toISOString(),
-    };
-    if (input.times !== undefined) payload.times = input.times;
-    if (input.note !== undefined) payload.note = input.note;
-    if (input.notify !== undefined) payload.notify = input.notify;
-    if (input.kind !== undefined) payload.kind = input.kind;
-    if (input.asNeeded !== undefined) payload.asNeeded = input.asNeeded;
-    if (input.endDate) payload.endDate = input.endDate;
-    if (input.weekdays?.length) payload.weekdays = input.weekdays;
-    if (input.followUp !== undefined) payload.followUp = input.followUp;
-
     return (await database.createDocument<MedicationDoc>(
       config.db,
       config.col.meds,
       ID.unique(),
-      payload,
+      medData(input),
       userPerms(input.userId)
     ));
   },
@@ -234,6 +239,11 @@ export type AdherenceDoc = Models.Document & {
 };
 
 const adherenceConfigured = () => Boolean(config.db && config.col.adherence);
+
+// One id per dose, so moving a guest's history twice can't create two records
+// of it. Ids are at most 36 characters: a 20-character med id, date and time.
+const doseDocId = (medId: string, date: string, time?: string) =>
+  `${medId}_${date.replace(/-/g, "")}${time ? time.replace(":", "") : ""}`;
 
 export const adherenceApi = {
   async listForDate(userId: string, date: string): Promise<AdherenceDoc[]> {
@@ -292,6 +302,94 @@ export const adherenceApi = {
       Query.greaterThanEqual("date", fromDate),
       Query.lessThanEqual("date", toDate),
     ]);
+  },
+};
+
+type RowChange = { action: "create" | "update"; collectionId: string; documentId: string; data: object };
+
+// Stores every row, or none of them, and throws unless that is certain.
+async function saveTogether(userId: string, rows: RowChange[]): Promise<void> {
+  const perms = userPerms(userId);
+  let transactionId: string;
+  try {
+    transactionId = (await database.createTransaction()).$id;
+  } catch (err) {
+    const code = (err as { code?: unknown })?.code;
+    if (!code || code === 429) throw err;
+    // A server without transactions: one row at a time, in the same order.
+    for (const r of rows) {
+      if (r.action === "create") await database.createDocument(config.db, r.collectionId, r.documentId, r.data, perms);
+      else await database.updateDocument(config.db, r.collectionId, r.documentId, r.data);
+    }
+    return;
+  }
+  await database.createOperations({
+    transactionId,
+    operations: rows.map((r) => ({
+      ...r,
+      databaseId: config.db,
+      data: r.action === "create" ? { ...r.data, $permissions: perms } : r.data,
+    })),
+  });
+  const { status } = await database.updateTransaction({ transactionId, commit: true });
+  if (status !== "committed") throw new Error(`Transaction ended as ${status}.`);
+}
+
+// For moving a guest's meds into an account (lib/migration.ts).
+export const moveApi = {
+  // Saves some of a med's doses (in date order), and the med itself if given.
+  // Give the med with its last doses: until it's there the account shows
+  // nothing of it, so nobody sees half a history. `check` looks for what an
+  // earlier try already stored.
+  async save({ userId, medId, doses, med, check }: {
+    userId: string;
+    medId: string;
+    doses: { date: string; time?: string; taken: boolean; takenAtISO?: string }[];
+    med?: NewMed;
+    check: boolean;
+  }): Promise<void> {
+    assertAppwriteReady();
+    let medStored = false;
+    const stored = new Map<string, boolean>();
+    if (check) {
+      medStored = await medsApi.get(medId).then(
+        () => true,
+        (err) => {
+          if (err?.code !== 404) throw err;
+          return false;
+        }
+      );
+      const found = doses.length
+        ? await listAll<AdherenceDoc>(config.col.adherence, [
+            Query.equal("userId", userId),
+            Query.equal("medId", medId),
+            Query.greaterThanEqual("date", doses[0].date),
+            Query.lessThanEqual("date", doses[doses.length - 1].date),
+          ])
+        : [];
+      for (const d of found) stored.set(doseDocId(medId, d.date, d.time ?? undefined), d.taken);
+    }
+
+    const rows: RowChange[] = [];
+    for (const { date, time, taken, takenAtISO } of doses) {
+      const documentId = doseDocId(medId, date, time);
+      const there = stored.get(documentId);
+      // Once the med is in the account, a dose may have been changed there.
+      if (there === taken || (there !== undefined && medStored)) continue;
+      const data: Omit<AdherenceDoc, keyof Models.Document | "takenAtISO"> & { takenAtISO: string | null } = {
+        userId,
+        medId,
+        date,
+        taken,
+        takenAtISO: takenAtISO ?? null,
+      };
+      if (time !== undefined) data.time = time;
+      rows.push({ action: there === undefined ? "create" : "update", collectionId: config.col.adherence, documentId, data });
+    }
+    if (med && !medStored) {
+      rows.push({ action: "create", collectionId: config.col.meds, documentId: medId, data: medData(med) });
+    }
+    if (rows.length) await saveTogether(userId, rows);
   },
 };
 
