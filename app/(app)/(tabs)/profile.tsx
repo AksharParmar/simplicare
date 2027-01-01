@@ -1,5 +1,5 @@
 // 'You' tab: profile, settings menu, app-icon picker, sign out.
-import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
+import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Alert,
@@ -19,6 +19,7 @@ import { AppIconPicker } from "../../../src/components/feature/AppIconPicker";
 import { AvatarPicker } from "../../../src/components/feature/AvatarPicker";
 import { SettingRow, SettingsGroup } from "../../../src/components/feature/SettingsGroup";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { ScrollToTop } from "../../../src/components/navigation/ScrollToTop";
 import { Button } from "../../../src/components/primitives/Button";
 import { Field } from "../../../src/components/primitives/Field";
 import { GlassCard } from "../../../src/components/primitives/GlassCard";
@@ -87,7 +88,6 @@ export default function ProfileScreen() {
   };
   // Re-tapping the You tab scrolls back to the top, like Home and Meds.
   const scrollRef = useRef<ScrollViewInstance>(null);
-  useScrollToTop(scrollRef);
 
   // A new saved name replaces whatever is in the field.
   const [savedName, setSavedName] = useState(user?.name);
@@ -212,6 +212,7 @@ export default function ProfileScreen() {
 
   return (
     <LightBackground>
+      <ScrollToTop target={scrollRef} />
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}

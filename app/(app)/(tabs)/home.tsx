@@ -1,7 +1,8 @@
 // Home: today's doses + the 'This week' adherence strip.
+import { replaceEqualDeep } from "@tanstack/react-query";
 import dayjs, { type Dayjs } from "dayjs";
-import { useFocusEffect, useRouter, useScrollToTop } from "expo-router";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useFocusEffect, useRouter } from "expo-router";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import {
   Image,
   Pressable,
@@ -38,6 +39,7 @@ import { AllDoneCard, NextDoseCard } from "../../../src/components/feature/NextD
 import { useToast } from "../../../src/components/feature/Toast";
 import { TzBanner } from "../../../src/components/feature/TzBanner";
 import { LightBackground } from "../../../src/components/layout/LightBackground";
+import { ScrollToTop } from "../../../src/components/navigation/ScrollToTop";
 import { Button } from "../../../src/components/primitives/Button";
 import { Icon } from "../../../src/components/primitives/Icon";
 import { SectionLabel } from "../../../src/components/primitives/SectionLabel";
@@ -49,7 +51,7 @@ import { pressScale } from "../../../src/theme/motion";
 import { color, font, track } from "../../../src/theme/tokens";
 import { haptic } from "../../../src/utils/haptics";
 import { focusCopy } from "../../../src/utils/item-kind";
-import { type BucketKey, bucketIcon, formatHHmmTo12h } from "../../../src/utils/time";
+import { type BucketKey, bucketIcon, dayAndOffset, formatHHmmTo12h } from "../../../src/utils/time";
 
 const GROUPS: BucketKey[] = ["Morning", "Afternoon", "Evening", "Night"];
 
@@ -123,8 +125,6 @@ export default function HomeScreen() {
   const [loaded, setLoaded] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const scrollRef = useRef<ScrollViewInstance>(null);
-  // Re-tapping the Home tab scrolls back to the top.
-  useScrollToTop(scrollRef);
   const avatarPress = usePressScale(pressScale.icon);
   const [history, setHistory] = useState<History>({
     states: ["upcoming", "upcoming", "upcoming", "upcoming", "upcoming", "upcoming", "upcoming"],
@@ -140,6 +140,8 @@ export default function HomeScreen() {
   }, []);
 
   const todayYMD = dayjs().format("YYYY-MM-DD");
+  const drawnAt = dayAndOffset();
+  const [, redraw] = useReducer((n: number) => n + 1, 0);
   const { uri: photoUri, refresh: refreshPhoto } = useProfilePhoto();
 
   const load = useCallback(async () => {
@@ -169,26 +171,28 @@ export default function HomeScreen() {
         taken: takenAt.has(d.key),
         takenAtISO: takenAt.get(d.key),
       }));
-      setDoses(allDoses);
+      // A reload that finds nothing new keeps the old objects, so Home isn't
+      // redrawn every time it comes into focus.
+      setDoses((prev) => replaceEqualDeep(prev, allDoses));
       setMedCount(meds.length);
-      setPrn(
-        meds
-          .filter((m) => m.asNeeded)
-          .map((m) => ({
-            med: m,
-            logged: window
-              .filter((a) => a.taken && a.medId === m.id && a.date === todayYMD && a.time)
-              .map((a) => a.time as string)
-              .sort(),
-          }))
-      );
+      const asNeeded = meds
+        .filter((m) => m.asNeeded)
+        .map((m) => ({
+          med: m,
+          logged: window
+            .filter((a) => a.taken && a.medId === m.id && a.date === todayYMD && a.time)
+            .map((a) => a.time as string)
+            .sort(),
+        }));
+      setPrn((prev) => replaceEqualDeep(prev, asNeeded));
       // With both kinds, the streak and week strip follow medications only, so
       // a skipped supplement never breaks a medication streak.
       const hasMeds = meds.some((m) => m.kind === "medication");
       const hasSupps = meds.some((m) => m.kind === "supplement");
       const streakMeds = hasMeds && hasSupps ? meds.filter((m) => m.kind === "medication") : meds;
       setStreakScope(hasMeds && hasSupps ? "medications" : "all");
-      setHistory(buildHistory(streakMeds, indexTaken(window), from));
+      const loadedHistory = buildHistory(streakMeds, indexTaken(window), from);
+      setHistory((prev) => replaceEqualDeep(prev, loadedHistory));
       hasData.current = true;
       setLoadError(false);
       return true;
@@ -213,9 +217,13 @@ export default function HomeScreen() {
 
   // Runs on first focus too, so there's no separate mount-time load.
   useFocusEffect(useCallback(() => {
+    // Nothing else redraws Home when the day or the time zone has changed, and
+    // `load` and the checkboxes would still use the old date. Drawing again
+    // changes `drawnAt`, which runs this again with today's `load`.
+    if (dayAndOffset() !== drawnAt) return redraw();
     load();
     refreshPhoto();
-  }, [load, refreshPhoto]));
+  }, [drawnAt, load, refreshPhoto]));
 
   const totalTaken = useMemo(() => doses.filter((d) => d.taken).length, [doses]);
   const next = useMemo(() => doses.find((d) => !d.taken), [doses]);
@@ -326,6 +334,7 @@ export default function HomeScreen() {
 
   return (
     <LightBackground>
+      <ScrollToTop target={scrollRef} />
       <SafeAreaView style={{ flex: 1 }} edges={["top", "left", "right"]}>
         <ScrollView
           ref={scrollRef}

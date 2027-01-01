@@ -146,6 +146,12 @@ export function todayLabel(): string {
   return dayjs().format("dddd, MMM D");
 }
 
+// Changes when the date or the phone's time zone does. Home and Meds work out
+// dates while drawing, so they compare it to know when to draw again.
+export function dayAndOffset(): string {
+  return dayjs().format("YYYY-MM-DD Z");
+}
+
 
 // Day counts, worded the same everywhere: "1 day", "12 days".
 export function daysText(n: number): string {
